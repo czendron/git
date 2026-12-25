@@ -33,7 +33,7 @@ QUERIES = [
 ]
 
 
-def call(path, optional=False, **params):
+def call(path, **params):
     req = urllib.request.Request(API + path + "?" + urllib.parse.urlencode(params))
     key = os.environ.get("YOUTUBE_API_KEY")
     if key:
@@ -42,11 +42,6 @@ def call(path, optional=False, **params):
         with urllib.request.urlopen(req, timeout=30) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as err:
-        if optional and err.code in (403, 404):
-            body = err.read().decode("utf-8", "replace")
-            if "quota" not in body.lower():
-                return None
-            sys.exit(f"YouTube API quota exhausted on {path}")
         body = err.read().decode("utf-8", "replace")[:500]
         sys.exit(f"YouTube API error {err.code} on {path}: {body}")
 
@@ -63,73 +58,6 @@ def seconds(duration):
 def chunks(items, size=50):
     for i in range(0, len(items), size):
         yield items[i : i + size]
-
-
-# Titles of compilations and hashtag bait, which hold no story to learn from.
-JUNK_TITLE = re.compile(
-    r"ranking|compilation|funniest .*moments|try not to laugh|can.t stop laughing", re.I
-)
-# "ai" and "ia" are ordinary words in several languages, so bare ones count only in capitals.
-FAKE = re.compile(
-    r"(?i:\bai[ -]?(slop|generated|video)\b|\b(is|it.?s|this|fake) ai\b|\bé ia\b|\bes ia\b"
-    r"|feito (com|por) ia|hecho con ia|\bslop\b|нейросеть)|\bAI\b|\bIA\b|\bИИ\b"
-)
-MOVED = re.compile(
-    r"(?i:\bcry(ing)?\b|\bcried\b|\btears\b|beautiful|wholesome|my heart|chorei|chorando|emocion"
-    r"|que lindo|llor[ée]|hermoso|bellissimo|commovente|до слез|감동|눈물|泣|感動)|😭|🥹|😢"
-)
-
-
-def blocked_channels(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "bloqueados.txt")):
-    """Channels the owner rejected, one name per line."""
-    if not os.path.exists(path):
-        return set()
-    with open(path, encoding="utf-8") as f:
-        return {line.strip() for line in f if line.strip() and not line.startswith("#")}
-
-
-def comment_signals(comments):
-    """Return the share of comments that call the video fake, and that were moved by it."""
-    n = max(len(comments), 1)
-    fake = sum(1 for c in comments if FAKE.search(c))
-    moved = sum(1 for c in comments if MOVED.search(c))
-    # One stray mention does not condemn a video.
-    return (fake / n if fake >= 2 else 0.0), moved / n
-
-
-def fetch_comments(video_id):
-    """Top comments of a video, or None when they cannot be read (usually turned off)."""
-    data = call(
-        "commentThreads",
-        optional=True,
-        part="snippet",
-        videoId=video_id,
-        maxResults=100,
-        order="relevance",
-        textFormat="plainText",
-    )
-    if data is None:
-        return None
-    return [i["snippet"]["topLevelComment"]["snippet"]["textDisplay"] for i in data.get("items", [])]
-
-
-def judge(rows, wanted, max_fake, min_comments):
-    """Keep the best-scored videos whose comments do not call them fake."""
-    kept = []
-    # Each video costs one quota unit, so stop well before reading everything.
-    for r in rows[: wanted * 6]:
-        comments = fetch_comments(r["id"])
-        if comments is None or len(comments) < min_comments:
-            continue
-        fake, moved = comment_signals(comments)
-        if fake >= max_fake:
-            continue
-        r["moved_pct"] = round(moved * 100)
-        r["fake_pct"] = round(fake * 100)
-        r["score"] = round(r["score"] + min(moved, 0.4) * 20, 2)
-        kept.append(r)
-    kept.sort(key=lambda r: r["score"], reverse=True)
-    return kept
 
 
 def score(views, likes, comments, subs, age_days):
@@ -149,7 +77,7 @@ def score(views, likes, comments, subs, age_days):
     return total, per_day, per_sub, engagement
 
 
-def collect(days, min_seconds, max_seconds, min_views, now):
+def collect(days, max_seconds, min_views, now):
     after = (now - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     found = {}
     for lang, query in QUERIES:
@@ -177,18 +105,12 @@ def collect(days, min_seconds, max_seconds, min_views, now):
         for c in call("channels", part="statistics", id=",".join(batch)).get("items", []):
             subs[c["id"]] = int(c["statistics"].get("subscriberCount", 0))
 
-    blocked = blocked_channels()
     rows = []
     for v in videos:
         stats, snip = v.get("statistics", {}), v["snippet"]
         views = int(stats.get("viewCount", 0))
         length = seconds(v["contentDetails"].get("duration"))
-        if views < min_views or not min_seconds <= length <= max_seconds:
-            continue
-        channel = snip["channelTitle"].strip()
-        if channel in blocked or re.search(r"\bai\b", channel, re.I):
-            continue
-        if JUNK_TITLE.search(snip["title"]):
+        if views < min_views or not 0 < length <= max_seconds:
             continue
         published = dt.datetime.fromisoformat(snip["publishedAt"].replace("Z", "+00:00"))
         channel_subs = subs.get(snip["channelId"], 0)
@@ -201,7 +123,6 @@ def collect(days, min_seconds, max_seconds, min_views, now):
         )
         rows.append(
             {
-                "id": v["id"],
                 "score": round(total, 2),
                 "title": " ".join(snip["title"].split()),
                 "channel": snip["channelTitle"],
@@ -237,15 +158,15 @@ def write(rows, out, top, now):
     md_path = os.path.join(out, f"ranking-{stamp}.md")
     with open(md_path, "w", encoding="utf-8") as f:
         f.write(f"# Olheiro: vídeos de gato no YouTube, {stamp}\n\n")
-        f.write("Ordenado por números e comentários; ninguém assistiu aos vídeos ainda.\n\n")
-        f.write("| # | Vídeo | Canal | Busca | s | Views | Views/dia | Emoção % | Fala em IA % |\n")
+        f.write("Ordenado só por números; ninguém assistiu aos vídeos ainda.\n\n")
+        f.write("| # | Vídeo | Canal | Idioma | s | Views | Views/dia | Views/inscrito | Engaj. % |\n")
         f.write("|---|---|---|---|---|---|---|---|---|\n")
         for i, r in enumerate(rows, 1):
             title = r["title"].replace("|", "/").replace("[", "(").replace("]", ")")[:80]
             channel = r["channel"].replace("|", "/")
             f.write(
                 f"| {i} | [{title}]({r['url']}) | {channel} | {r['language']} | {r['seconds']} "
-                f"| {r['views']:,} | {r['views_per_day']:,} | {r['moved_pct']} | {r['fake_pct']} |\n"
+                f"| {r['views']:,} | {r['views_per_day']:,} | {r['views_per_subscriber']} | {r['engagement_pct']} |\n"
             )
     return md_path, csv_path
 
@@ -253,17 +174,13 @@ def write(rows, out, top, now):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--days", type=int, default=30, help="only videos published in the last N days")
-    p.add_argument("--min-seconds", type=int, default=15)
     p.add_argument("--max-seconds", type=int, default=90)
-    p.add_argument("--max-fake", type=float, default=0.04, help="drop when this share of comments says AI/fake")
-    p.add_argument("--min-comments", type=int, default=20, help="drop when there are too few comments to judge")
     p.add_argument("--min-views", type=int, default=50000)
     p.add_argument("--top", type=int, default=30)
     p.add_argument("--out", default="resultados")
     a = p.parse_args()
     now = dt.datetime.now(dt.timezone.utc)
-    rows = collect(a.days, a.min_seconds, a.max_seconds, a.min_views, now)
-    rows = judge(rows, a.top, a.max_fake, a.min_comments)
+    rows = collect(a.days, a.max_seconds, a.min_views, now)
     if not rows:
         sys.exit("No video passed the filters.")
     print(*write(rows, a.out, a.top, now), sep="\n")
