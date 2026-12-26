@@ -3,6 +3,7 @@ import { Composition, Still, continueRender, delayRender } from "remotion";
 import "@fontsource/fredoka/700.css";
 import { Curiosidade, contarPalavras, FONTE, Props } from "./Curiosidade";
 import { Clipe, Bocas } from "./Clipe";
+import { SucaReal } from "./SucaReal";
 import { roteiro, CLIPES, FPS } from "./anim";
 import padrao from "../curiosidade.json";
 
@@ -18,6 +19,8 @@ export const Root: React.FC = () => (
       <Composition key={a} id={`clipe-${a}`} component={Clipe} width={1080} height={1100} fps={FPS}
         durationInFrames={CLIPES[a].ate - CLIPES[a].de} defaultProps={{ acao: a }} />
     ))}
+    <Composition id="SucaReal" component={SucaReal} width={1080} height={1920} fps={FPS} durationInFrames={240}
+      defaultProps={padrao as Props} />
     <Still id="bocas" component={Bocas} width={2000} height={700} />
   </>
 );

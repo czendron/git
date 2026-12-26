@@ -16,7 +16,7 @@ const blocos = (t: string) => {
   return l.map((b) => ({ ...b, t: b.t.replace(/\*/g, "").trim() })).filter((b) => b.t);
 };
 
-const Cartao: React.FC<Props & { inicio: number; ponto: number }> = ({ chamada, texto, destaqueCor, inicio, ponto }) => {
+export const Cartao: React.FC<Props & { inicio: number; ponto: number }> = ({ chamada, texto, destaqueCor, inicio, ponto }) => {
   const f = useCurrentFrame();
   const entra = spring({ frame: f - inicio, fps: FPS, config: { damping: 11, stiffness: 140, mass: 0.7 } });
   const soco = interpolate(f, [ponto + 3, ponto + 8, ponto + 16], [1, 1.06, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });

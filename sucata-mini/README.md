@@ -19,3 +19,11 @@ Clipes: `clipe-andar`, `clipe-acenar`, `clipe-falar`, `clipe-apontar`.
 - `src/Curiosidade.tsx`: cenário e cartão
 
 Ainda sem áudio.
+
+## Suca normal (filmagem)
+Composição `SucaReal`: 2 s entrando + 6 s falando no estúdio, duração fixa de 8 s, mesmo `curiosidade.json`.
+Os vídeos não vão para o git. Coloque em `public/` (1080x1920, 30 fps, sem áudio), a partir do Drive:
+- `suca-anda.mp4`: `5-porta-sucata.mp4`, de 5,9 s a 8,0 s
+- `suca-fala.mp4`: `07.sucata.mp4` (polo verde, 23/11), primeiros 6,1 s
+
+`npx remotion render SucaReal out/suca.mp4 --props=curiosidade.json`
