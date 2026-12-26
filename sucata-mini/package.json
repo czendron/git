@@ -1,0 +1,27 @@
+{
+  "name": "sucata-mini",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "estudio": "remotion studio",
+    "video": "remotion render Curiosidade out/curiosidade.mp4 --props=curiosidade.json"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/fredoka": "^6.0.0",
+    "@remotion/cli": "^4.0.551",
+    "@remotion/google-fonts": "^4.0.551",
+    "@remotion/layout-utils": "^4.0.551",
+    "@remotion/renderer": "^4.0.551",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
+  },
+  "private": true
+}
