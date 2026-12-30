@@ -8,13 +8,6 @@ export function setStamps(card, count, { animate = false } = {}) {
   });
   card.querySelector('.slot.reward').classList.toggle('ready', count >= needed);
   card.querySelector('.stamps').setAttribute('aria-label', `${Math.min(count, needed)} of ${needed} stamps`);
-  card.dataset.stamps = count;
-  const cup = card.querySelector('.cup');
-  if (cup) {
-    cup.style.setProperty('--level', Math.min(count / needed, 1));
-    cup.classList.toggle('full', count >= needed);
-  }
-  card.dispatchEvent(new CustomEvent('stamps', { detail: { count, animate } }));
 }
 
 // Updates the bigger rewards under the stamps: progress, and anything waiting to be claimed.

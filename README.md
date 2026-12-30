@@ -70,19 +70,6 @@ Precisa de uma hospedagem que rode Node.js, com HTTPS e **disco persistente**. O
 
 Visual de startup: laranja e preto, fonte Schibsted Grotesk (licença OFL, servida pelo próprio site), botões arredondados. A página inicial tem um cartão que o dono do café pode testar no próprio celular. No cadastro há seis combinações de cores prontas e a opção de usar as cores do café.
 
-### O copo 3D
-
-No cartão do cliente e na página inicial há um copo de café em 3D (three.js):
-
-- cada carimbo joga um grão no copo e o café sobe;
-- cartão cheio: espuma com desenho de coração, confete e "Reward unlocked!";
-- dá para girar o copo com o dedo e tocar para ele pular;
-- o logo do café aparece no copo.
-
-As telas da equipe e do dono não têm 3D, para continuarem rápidas.
-
-O arquivo do 3D (cerca de 140 KB compactado) é montado quando o servidor liga e carrega depois que o cartão e o QR já apareceram. Celular sem 3D mostra um copo desenhado, e quem pede menos movimento no aparelho não vê as animações.
-
 ## Ainda não tem
 
 - **Apple Wallet e Google Wallet.** Dependem de uma conta Apple Developer e de uma conta de emissor do Google Wallet.

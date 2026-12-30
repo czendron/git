@@ -391,20 +391,6 @@ test('the yearly report splits cards used and not used, in Queensland time', () 
   store.close();
 });
 
-test('cards point to the 3D cup, which is sent compressed and kept by the phone', async () => {
-  const slug = await createCafe({ name: 'Cup Café' });
-  const { customer, token } = await newCard(slug);
-  const address = /data-module="(\/vendor\/cup3d-[0-9a-f]{12}\.js)"/;
-  const [, module] = address.exec((await customer(`/card/${token}`)).body);
-  assert.equal(address.exec((await browser()(`/c/${slug}`)).body)[1], module);
-  const response = await customer(module, { headers: { 'accept-encoding': 'gzip' } });
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type'), /javascript/);
-  assert.equal(response.headers.get('content-encoding'), 'gzip');
-  assert.match(response.headers.get('cache-control'), /immutable/);
-  assert.match(response.body, /createCup/);
-});
-
 test('a database from the first version is upgraded without losing stamps', () => {
   const folder = mkdtempSync(path.join(tmpdir(), 'loyalty-'));
   const file = path.join(folder, 'old.db');

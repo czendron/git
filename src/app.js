@@ -6,7 +6,6 @@ import QRCode from 'qrcode';
 import { createLimiter, createSessions, hashPin, readCookie, safeEqual, verifyPin } from './auth.js';
 import { statusText } from '../public/shared.js';
 import { parseCafeInput, parseDetails } from './validate.js';
-import { cupBundle } from './vendor.js';
 import { createViews } from './views.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
@@ -20,8 +19,7 @@ const qr = (content) => QRCode.toString(content, { type: 'svg', margin: 1 });
 
 export function createApp({ config, db }) {
   const app = express();
-  const cup = cupBundle();
-  const views = createViews({ ...config, cupModule: cup.path });
+  const views = createViews(config);
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', 1);
 
@@ -56,12 +54,6 @@ export function createApp({ config, db }) {
 
   app.use(express.static(PUBLIC_DIR, { maxAge: '5m' }));
   app.get('/vendor/jsQR.js', (req, res) => res.sendFile(JSQR_FILE, { dotfiles: 'allow' }));
-  app.get(cup.path, (req, res) => {
-    res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', Vary: 'Accept-Encoding' });
-    const gzip = req.acceptsEncodings('gzip') === 'gzip';
-    if (gzip) res.set('Content-Encoding', 'gzip');
-    res.type('text/javascript').send(gzip ? cup.gzipped : cup.code);
-  });
 
   // Pages hold private data, so nothing below is cached unless it says so.
   app.use((req, res, next) => {

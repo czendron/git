@@ -174,48 +174,6 @@ label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weig
 }
 .card-status { text-align: center; font-weight: 800; }
 
-/* The cup: the stamps sit smaller underneath so the QR code stays on screen. */
-.cup { position: relative; height: clamp(156px, 28.5vh, 232px); margin: 6px -8px 0; }
-.cup.has-3d { touch-action: pan-y; cursor: grab; }
-.cup.has-3d:active { cursor: grabbing; }
-.card.with-cup { position: relative; }
-.cup-3d {
-  position: absolute; z-index: 1; top: 0; left: 0; width: 100%; height: 100%;
-  opacity: 0; pointer-events: none;
-}
-.cup-3d[data-ready] { opacity: 1; }
-.cup.has-3d .cup-flat { visibility: hidden; }
-.cup-flat { display: block; width: 100%; height: 100%; }
-.cup-cheer {
-  position: absolute; z-index: 2; left: 50%; bottom: 4px; translate: -50% 0; white-space: nowrap;
-  padding: 8px 18px; border-radius: 999px; background: #fff; color: #17110d;
-  font-weight: 900; font-size: 1.05rem; box-shadow: 0 12px 24px -10px rgb(0 0 0 / .6);
-  animation: cheer 3s cubic-bezier(.2, .8, .3, 1.3) both; pointer-events: none;
-}
-@keyframes cheer { 0% { opacity: 0; scale: .5; } 12%, 85% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .9; } }
-.cup-flat .saucer { fill: var(--accent); }
-.cup-flat .handle { fill: none; stroke: var(--accent); stroke-width: 7; stroke-linecap: round; }
-.cup-flat .glass { fill: rgb(255 255 255 / .1); stroke: currentColor; stroke-width: 2.4; stroke-opacity: .55; }
-.cup-flat .coffee { fill: #6e3a1c; }
-.cup-flat .foam { fill: #f3e3c4; opacity: 0; }
-.cup.full .foam { opacity: 1; }
-.cup-flat .pour {
-  transform: translateY(calc((1 - var(--level)) * 84px));
-  transition: transform .7s cubic-bezier(.3, 1.25, .5, 1);
-}
-.card.with-cup { padding: 16px 16px 14px; }
-.card.with-cup .card-head .badge { width: 48px; height: 48px; font-size: 1.4rem; }
-.card.with-cup .card-head .badge.placeholder { font-size: .58rem; }
-.card.with-cup .card-status { font-size: 1.15rem; font-weight: 900; letter-spacing: -.01em; }
-/* A full card has more to say, so it takes less room: the QR code has to stay on screen. */
-.card.with-cup .cup.full ~ .card-status { font-size: 1.02rem; line-height: 1.35; }
-.card.with-cup:has(.prizes-ready:not([hidden])) .cup { height: clamp(128px, 22vh, 190px); }
-.card.with-cup .prizes-ready { margin-top: 10px; gap: 6px; }
-.card.with-cup .prizes-ready li { padding: 8px 14px; font-size: .9rem; line-height: 1.35; }
-.card.with-cup .stamps { grid-template-columns: repeat(var(--columns), minmax(0, 32px)); gap: 8px; margin: 10px 0 2px; }
-.card.with-cup .slot .n { font-size: .72rem; }
-.card.with-cup .slot .mark { top: -2px; left: -2px; width: calc(100% + 4px); height: calc(100% + 4px); }
-
 /* Bigger rewards under the stamps */
 .prizes-ready { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 12px 0 0; padding: 0; }
 .prizes-ready li {
@@ -243,9 +201,6 @@ label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weig
   100% { opacity: 1; transform: scale(1) rotate(var(--tilt)); }
 }
 @keyframes pop { 45% { transform: scale(1.25) rotate(-10deg); } }
-
-.card.rewards h2 { margin-bottom: 12px; font-size: 1.1rem; }
-.card.rewards .levels { margin: 0; padding: 0; border: 0; }
 
 /* ---- Customer ticket: card on top, tear-off stub with the QR code below ---- */
 
@@ -305,7 +260,7 @@ label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weig
 .visual { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .big-stamp .disc { fill: var(--brand); }
 .big-stamp .ring { fill: none; stroke: #fff; stroke-width: .35; stroke-dasharray: .8 1.4; opacity: .8; }
-.visual > .big-stamp { position: absolute; z-index: -1; top: 60px; left: 50%; width: 500px; height: 500px; margin-left: -250px; }
+.visual > .big-stamp { position: absolute; z-index: -1; top: 4px; left: 50%; width: 460px; height: 460px; margin-left: -230px; }
 .phone {
   position: relative; width: min(312px, 100%); padding: 11px; border-radius: 52px; background: var(--ink);
   box-shadow: 0 40px 60px -30px rgb(23 17 13 / .6);
@@ -318,11 +273,6 @@ label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weig
 .screen .card { padding: 13px 12px 12px; border-radius: 22px 22px 0 0; box-shadow: none; }
 .screen .card-name { font-size: 1.15rem; }
 .screen .card-tagline { font-size: .8rem; }
-.screen .card.with-cup .card-head .badge { width: 42px; height: 42px; }
-.screen .card.with-cup .card-head .badge.placeholder { font-size: .52rem; }
-.screen .cup { height: 238px; }
-.screen .card.with-cup .card-status { font-size: .98rem; }
-.screen .card.with-cup .stamps { grid-template-columns: repeat(var(--columns), minmax(0, 29px)); gap: 7px; }
 .screen .stub { flex-direction: row; justify-content: center; gap: 14px; padding: 12px; border-radius: 0 0 22px 22px; text-align: left; }
 .screen .stub .mini-qr { width: 58px; height: 58px; fill: var(--ink); }
 .screen .stub .code { padding-left: 0; font-size: 1.05rem; }
@@ -333,7 +283,6 @@ label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weig
 }
 .demo-note::before { content: "✓"; margin-right: 9px; color: #0f7a47; font-weight: 900; }
 .demo-note.pop { animation: rise .45s cubic-bezier(.2, .8, .3, 1.4); }
-.demo-hint { font-size: .95rem; color: var(--muted); }
 @keyframes rise { 0% { opacity: 0; transform: translateY(14px) scale(.9); } }
 
 .how, .section { padding-top: 72px; }
@@ -467,7 +416,6 @@ label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weig
 
 .builder { display: grid; gap: 20px; }
 .preview { display: flex; flex-direction: column; gap: 8px; }
-.preview .cup { height: 140px; }
 @media (min-width: 820px) {
   .builder { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
   .preview { order: 2; position: sticky; top: 16px; }

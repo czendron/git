@@ -13,23 +13,6 @@ const DEMO_CAFE = {
   bg_color: '#1c3d31', accent_color: '#ff5a1f', has_logo: false,
 };
 
-// Drawn cup, shown at once. Phones that can draw 3D swap it for the real thing.
-const CUP_SHAPE = 'M29 24h58l-6.5 85a8 8 0 0 1-8 7H43.500a8 8 0 0 1-8-7z';
-const CUP_DRAWING = raw(`<svg class="cup-flat" viewBox="0 0 120 130" aria-hidden="true" focusable="false">
-  <ellipse class="saucer" cx="58" cy="119" rx="46" ry="8"/>
-  <path class="handle" d="M85 47c24-3 25 37-3 41"/>
-  <clipPath id="cup-inside"><path d="${CUP_SHAPE}"/></clipPath>
-  <g clip-path="url(#cup-inside)"><g class="pour">
-    <rect class="coffee" x="20" y="34" width="80" height="90"/><rect class="foam" x="20" y="27" width="80" height="11"/>
-  </g></g>
-  <path class="glass" d="${CUP_SHAPE}"/>
-</svg>`);
-
-const cupStage = (needed, stamps, module) => html`<div class="cup${stamps >= needed ? ' full' : ''}"
-    style="--level:${Math.min(stamps / needed, 1)}"${module ? html` data-module="${module}"` : ''}>
-  ${module ? html`<canvas class="cup-3d" aria-hidden="true"></canvas>` : ''}${CUP_DRAWING}
-</div>`;
-
 const icon = (name) => raw(icons[name]);
 const hiddenIf = (condition) => (condition ? raw(' hidden') : '');
 
@@ -59,16 +42,12 @@ const levelRows = (levels, total) => html`<ul class="levels"${hiddenIf(!levels.l
     <span class="prize">${level.reward}</span><span class="count">${total % level.stamps} of ${level.stamps}</span><span class="bar"></span>
   </li>`)}</ul>`;
 
-// "cup" adds the coffee cup: 'drawn', or the address of the 3D module.
 function loyaltyCard(cafe, stamps, {
-  heading = 'h2', forStaff = false, allSlots = false, placeholderLogo = false, total = stamps, ready = [], cup = null,
-  levels = true,
+  heading = 'h2', forStaff = false, allSlots = false, placeholderLogo = false, total = stamps, ready = [],
 } = {}) {
   const tag = raw(heading);
-  const grid = stampGrid(cafe.stamps_needed, stamps, { allSlots });
-  const status = html`<p class="card-status" role="status">${statusText(cafe.stamps_needed, cafe.reward, stamps, { forStaff })}</p>`;
-  return html`<section class="card${cup ? ' with-cup' : ''}" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}"
-    data-needed="${cafe.stamps_needed}" data-reward="${cafe.reward}" data-stamps="${stamps}">
+  return html`<section class="card" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}"
+    data-needed="${cafe.stamps_needed}" data-reward="${cafe.reward}">
   <header class="card-head">
     ${badge(cafe, { placeholder: placeholderLogo })}
     <div>
@@ -76,9 +55,10 @@ function loyaltyCard(cafe, stamps, {
       <p class="card-tagline">${tagline(cafe.stamps_needed, cafe.reward)}</p>
     </div>
   </header>
-  ${cup ? [cupStage(cafe.stamps_needed, stamps, cup === 'drawn' ? null : cup), status, grid] : [grid, status]}
+  ${stampGrid(cafe.stamps_needed, stamps, { allSlots })}
+  <p class="card-status" role="status">${statusText(cafe.stamps_needed, cafe.reward, stamps, { forStaff })}</p>
   <ul class="prizes-ready"${hiddenIf(!ready.length)}>${ready.map((reward) => html`<li>${readyText(reward, { forStaff })}</li>`)}</ul>
-  ${levels ? levelRows(cafe.bonus ?? [], total) : ''}
+  ${levelRows(cafe.bonus ?? [], total)}
 </section>`;
 }
 
@@ -128,7 +108,7 @@ function cafeForm(cafe, newPin) {
   return html`<div class="builder">
 <div class="preview" id="preview">
   <p class="hint">Preview</p>
-  ${loyaltyCard(values, 3, { allSlots: true, cup: 'drawn' })}
+  ${loyaltyCard(values, 3, { allSlots: true })}
 </div>
 <form id="cafe-form" class="panel stack" data-action="${cafe ? `/admin/cafes/${cafe.slug}` : '/admin/cafes'}">
   <label>Café name <input name="name" required maxlength="50" autocomplete="off" value="${values.name}"></label>
@@ -195,7 +175,7 @@ function cafeForm(cafe, newPin) {
 }
 
 export function createViews({
-  brandName = 'Stamp Card', contactUrl = '', timeZone = 'Australia/Brisbane', cupModule = 'drawn',
+  brandName = 'Stamp Card', contactUrl = '', timeZone = 'Australia/Brisbane', 
 } = {}) {
   const shortDate = new Intl.DateTimeFormat('en-AU', { timeZone, day: 'numeric', month: 'short' });
 
@@ -257,13 +237,12 @@ ${body}
     <div class="phone">
       <span class="island" aria-hidden="true"></span>
       <div class="screen">
-        ${loyaltyCard(DEMO_CAFE, 5, { placeholderLogo: true, cup: cupModule })}
+        ${loyaltyCard(DEMO_CAFE, 5, { placeholderLogo: true })}
         <div class="stub" aria-hidden="true">${icon('miniQr')}<div><p class="code">K7P2QD</p><p class="muted">Show this at the counter</p></div></div>
       </div>
     </div>
     <p class="demo-note" id="demo-note" role="status" hidden></p>
     <button class="btn btn-ink btn-big" id="demo-stamp" type="button">Add a stamp</button>
-    <p class="demo-hint">Have a go. You can spin the cup too.</p>
   </div>
 </section>
 <section class="wrap how" id="how">
@@ -347,7 +326,7 @@ ${back && html`<a class="back" href="${back}">${icon('back')}Back</a>`}</section
       themeColor: cafe.bg_color,
       scripts: ['/landing.js'],
       body: html`<main>
-${loyaltyCard(cafe, 0, { heading: 'h1', cup: cupModule })}
+${loyaltyCard(cafe, 0, { heading: 'h1' })}
 <form class="get" method="post" action="/c/${cafe.slug}/cards">
   <button class="btn btn-ink btn-big block">Get my stamp card</button>
 </form>
@@ -367,7 +346,7 @@ A cookie remembers your card on this phone.</p>
 <div class="ticket" id="live-card" data-token="${card.token}" data-total="${card.total}"
   data-state="${card.stamps}:${card.total}:${ready.length}">
   ${loyaltyCard(cafe, card.stamps, {
-    heading: 'h1', ready: ready.map((bonus) => bonus.reward), cup: cupModule, levels: false,
+    heading: 'h1', total: card.total, ready: ready.map((bonus) => bonus.reward),
   })}
   <section class="stub">
     ${raw(qrSvg)}
@@ -375,10 +354,6 @@ A cookie remembers your card on this phone.</p>
     <p class="muted">Show this to staff to get a stamp</p>
   </section>
 </div>
-${cafe.bonus.length ? html`<section class="card rewards" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}">
-  <h2>Bigger rewards</h2>
-  ${levelRows(cafe.bonus, card.total)}
-</section>` : ''}
 <p class="fine">To find your card again, scan the sign on the counter with this phone.</p>
 ${card.customer_name
     ? html`<form class="fine" method="post" action="/card/${card.token}/details/remove">Your details are saved with ${cafe.name}.
