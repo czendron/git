@@ -101,6 +101,10 @@ A cópia tem dados de clientes. Não a coloque no git nem em pasta compartilhada
 
 Laranja e preto, fonte Schibsted Grotesk (licença OFL, servida pelo próprio site), botões arredondados. A página inicial tem um cartão para testar.
 
+## Vídeos e carrosséis
+
+A pasta `estudio/` monta Reels e carrosséis com as telas reais do sistema, e um vídeo curto com "o cartão do seu café" para mostrar na visita. Ela é separada: o sistema no ar não precisa dela. Ver `estudio/README.md`.
+
 ## Ainda não tem
 
 - **Apple Wallet e Google Wallet.** Dependem de uma conta Apple Developer e de uma conta de emissor do Google Wallet.
