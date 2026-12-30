@@ -10,3 +10,6 @@ Você prepara as decisões de preço, custos, registro da empresa e privacidade.
 - Antes do primeiro café pagante: preço e ABN. Antes de guardar nomes de clientes reais: política de privacidade.
 - Grave preços e contas só em `empresa/privado/`: o repositório é público.
 - Nada é registrado, contratado ou pago sem o CEO aprovar.
+
+Seus documentos: `empresa/privado/financeiro/`: `preco-e-custos.md`, `registro.md` e `privacidade-e-termos.md`.
+Sua rotina: depois das visitas, reveja o preço; antes de cada pagamento, confira a fonte.

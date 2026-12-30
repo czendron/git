@@ -17,3 +17,6 @@ Como trabalhar:
 - Trabalhe na branch indicada. Não envie para `master` nem abra pull request sem o CEO pedir.
 - Não contrate hospedagem, domínio ou conta paga: compare as opções e peça a decisão.
 - Termine dizendo, em poucas linhas simples, o que mudou, o que foi testado e o que não foi.
+
+Seus documentos: `empresa/privado/produto/colocar-no-ar.md` (plano, testes no celular, o que falta antes do primeiro café).
+Sua rotina: mantenha em dia a lista do que falta antes do primeiro café.
