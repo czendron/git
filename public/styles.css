@@ -105,6 +105,8 @@ input:focus-visible { outline: none; border-color: var(--blue); box-shadow: 0 0 
 input[type="color"] { padding: 5px; cursor: pointer; }
 .hint { font-size: .9rem; font-weight: 400; color: var(--muted); }
 .code-input { font: 700 1.6rem var(--mono); letter-spacing: .25em; text-align: center; text-transform: uppercase; }
+input[type="checkbox"] { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; accent-color: var(--blue); }
+label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weight: 400; cursor: pointer; }
 
 /* ---- Page shells ---- */
 
@@ -189,6 +191,26 @@ input[type="color"] { padding: 5px; cursor: pointer; }
   animation: pop .6s cubic-bezier(.2, .8, .3, 1.4);
 }
 .card-status { text-align: center; font-weight: 800; }
+
+/* Bigger rewards under the stamps */
+.prizes-ready { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 12px 0 0; padding: 0; }
+.prizes-ready li {
+  padding: 10px 12px; border-radius: 12px; background: var(--accent); color: var(--accent-ink);
+  font-weight: 800; text-align: center; overflow-wrap: anywhere;
+}
+.levels {
+  display: flex; flex-direction: column; gap: 12px; list-style: none; margin: 14px 0 0; padding: 14px 0 0;
+  border-top: 2px dashed color-mix(in srgb, currentColor 30%, transparent);
+}
+.levels li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; font-size: .98rem; }
+.levels .prize { font-weight: 700; overflow-wrap: anywhere; }
+.levels .prize::first-letter, .people strong::first-letter { text-transform: uppercase; }
+.levels .count { white-space: nowrap; opacity: .85; }
+.levels .bar {
+  grid-column: 1 / -1; height: 7px; border-radius: 4px;
+  background: linear-gradient(var(--accent) 0 0) left / calc(var(--done, 0) * 100%) 100% no-repeat,
+    color-mix(in srgb, currentColor 22%, transparent);
+}
 
 @keyframes thunk {
   0% { opacity: 0; transform: scale(2) rotate(calc(var(--tilt) - 30deg)); }
@@ -364,6 +386,13 @@ input[type="color"] { padding: 5px; cursor: pointer; }
   min-height: 42px; padding: 0 15px; border: 2px solid var(--line); border-radius: 999px;
   background: var(--paper); color: var(--ink); font: 600 .98rem var(--body); cursor: pointer;
 }
+.level-row label:first-child { width: 96px; flex: none; }
+.share summary { min-height: 32px; cursor: pointer; font: 700 1.15rem var(--display); }
+.share form { margin-top: 14px; }
+.people { display: flex; flex-direction: column; gap: 10px; list-style: none; padding: 0; }
+.people li { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; overflow-wrap: anywhere; }
+a.chip { display: inline-flex; align-items: center; text-decoration: none; }
+a.chip[aria-current] { border-color: var(--blue); background: var(--blue); color: #fff; }
 .stepper { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; }
 .stepper .btn { padding: 0; font-size: 1.6rem; }
 .stepper input { appearance: textfield; text-align: center; font: 800 1.5rem var(--display); }
@@ -417,6 +446,7 @@ input[type="color"] { padding: 5px; cursor: pointer; }
 .sheet .slot .n { font-size: .75rem; }
 .sheet-offer { font-size: 1.25rem; font-weight: 800; }
 .sheet-small { font-size: .95rem; opacity: .85; }
+.sheet-extra { margin-top: -10px; font-weight: 700; overflow-wrap: anywhere; }
 
 @media print {
   @page { size: A5 portrait; margin: 6mm; }

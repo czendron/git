@@ -5,7 +5,7 @@ import express from 'express';
 import QRCode from 'qrcode';
 import { createLimiter, createSessions, hashPin, readCookie, safeEqual, verifyPin } from './auth.js';
 import { statusText } from '../public/shared.js';
-import { parseCafeInput } from './validate.js';
+import { parseCafeInput, parseDetails } from './validate.js';
 import { createViews } from './views.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
@@ -26,8 +26,6 @@ export function createApp({ config, db }) {
   const sessions = createSessions(config.sessionSecret);
   const cardLimit = createLimiter({ limit: 100, windowMs: HOUR });
   const adminFailures = createLimiter({ limit: 10, windowMs: QUARTER_HOUR });
-  const pinFailures = createLimiter({ limit: 10, windowMs: QUARTER_HOUR });
-  const cafePinFailures = createLimiter({ limit: 30, windowMs: QUARTER_HOUR });
 
   const form = express.urlencoded({ extended: false, limit: '10kb' });
   const json = express.json({ limit: '2mb' });
@@ -128,47 +126,81 @@ export function createApp({ config, db }) {
     const { card, cafe } = cardAndCafe(req.params.token);
     if (!card) return notFound(res);
     res.cookie(cardCookie(cafe), card.token, cookieOptions(req, 400 * DAY));
-    return res.send(views.cardPage(cafe, card, await qr(card.token)));
+    return res.send(views.cardPage(cafe, card, await qr(card.token), db.readyBonus(card.id)));
   });
 
   app.get('/api/cards/:token', (req, res) => {
     const { card, cafe } = cardAndCafe(req.params.token);
     if (!card) return res.status(404).json({ error: 'Card not found.' });
-    return res.json({ stamps: card.stamps, status: statusText(cafe.stamps_needed, cafe.reward, card.stamps) });
+    return res.json({
+      stamps: card.stamps,
+      total: card.total,
+      ready: db.readyBonus(card.id).map((bonus) => bonus.reward),
+      status: statusText(cafe.stamps_needed, cafe.reward, card.stamps),
+    });
   });
+
+  // Sharing a name is the customer's choice, and they can take it back.
+  app.post('/card/:token/details', form, (req, res) => {
+    const { card, cafe } = cardAndCafe(req.params.token);
+    if (!card || !cafe.customer_details) return notFound(res);
+    const { error, value } = parseDetails(req.body);
+    if (error) return res.status(400).send(views.message('Check your details', error, `/card/${card.token}`));
+    db.saveDetails(card.id, value);
+    return res.redirect(303, `/card/${card.token}`);
+  });
+
+  app.post('/card/:token/details/remove', (req, res) => {
+    const { card } = cardAndCafe(req.params.token);
+    if (!card) return notFound(res);
+    db.removeDetails(card.id);
+    return res.redirect(303, `/card/${card.token}`);
+  });
+
+  // ---- PIN logins for staff and owners ----
+
+  // Adds login and logout for one kind of user and returns the "is logged in" check.
+  function pinLogin({ path, role, hashOf, loginPage, ttl }) {
+    const perVisitor = createLimiter({ limit: 10, windowMs: QUARTER_HOUR });
+    const perCafe = createLimiter({ limit: 30, windowMs: QUARTER_HOUR });
+    const cookie = (cafe) => `${role}_${cafe.id}`;
+    // The PIN hash is part of the subject, so changing the PIN logs everyone out.
+    const subject = (cafe) => `${role}:${cafe.id}:${hashOf(cafe)}`;
+
+    app.post(`${path}/:slug/login`, form, (req, res) => {
+      if (!hashOf(req.cafe)) return notFound(res);
+      const key = `${req.ip}:${req.cafe.id}`;
+      if (perVisitor.blocked(key) || perCafe.blocked(req.cafe.id)) {
+        return res.status(429).send(loginPage(req.cafe, 'Too many tries. Wait 15 minutes.'));
+      }
+      if (!verifyPin(String(req.body?.pin ?? ''), hashOf(req.cafe))) {
+        perVisitor.hit(key);
+        perCafe.hit(req.cafe.id);
+        return res.status(401).send(loginPage(req.cafe, 'Wrong PIN.'));
+      }
+      perVisitor.reset(key);
+      res.cookie(cookie(req.cafe), sessions.issue(subject(req.cafe), ttl), cookieOptions(req, ttl));
+      return res.redirect(303, `${path}/${req.cafe.slug}`);
+    });
+
+    app.post(`${path}/:slug/logout`, (req, res) => {
+      res.clearCookie(cookie(req.cafe), { path: '/' });
+      res.redirect(303, `${path}/${req.cafe.slug}`);
+    });
+
+    return (req) => Boolean(hashOf(req.cafe)) && sessions.check(subject(req.cafe), readCookie(req, cookie(req.cafe)));
+  }
 
   // ---- Staff ----
 
-  const staffCookie = (cafe) => `staff_${cafe.id}`;
-  // The PIN hash is part of the subject, so changing the PIN logs everyone out.
-  const staffSubject = (cafe) => `staff:${cafe.id}:${cafe.pin_hash}`;
-  const isStaff = (req) => sessions.check(staffSubject(req.cafe), readCookie(req, staffCookie(req.cafe)));
+  const isStaff = pinLogin({
+    path: '/s', role: 'staff', hashOf: (cafe) => cafe.pin_hash, loginPage: views.staffLogin, ttl: 30 * DAY,
+  });
   const stats = (cafe) => db.stats(cafe.id, config.timeZone);
 
   app.get('/s/:slug', (req, res) => {
     if (!isStaff(req)) return res.send(views.staffLogin(req.cafe));
     return res.send(views.staffPage(req.cafe, stats(req.cafe)));
-  });
-
-  app.post('/s/:slug/login', form, (req, res) => {
-    const key = `${req.ip}:${req.cafe.id}`;
-    if (pinFailures.blocked(key) || cafePinFailures.blocked(req.cafe.id)) {
-      return res.status(429).send(views.staffLogin(req.cafe, 'Too many tries. Wait 15 minutes.'));
-    }
-    if (!verifyPin(String(req.body?.pin ?? ''), req.cafe.pin_hash)) {
-      pinFailures.hit(key);
-      cafePinFailures.hit(req.cafe.id);
-      return res.status(401).send(views.staffLogin(req.cafe, 'Wrong PIN.'));
-    }
-    pinFailures.reset(key);
-    const value = sessions.issue(staffSubject(req.cafe), 30 * DAY);
-    res.cookie(staffCookie(req.cafe), value, cookieOptions(req, 30 * DAY));
-    return res.redirect(303, `/s/${req.cafe.slug}`);
-  });
-
-  app.post('/s/:slug/logout', (req, res) => {
-    res.clearCookie(staffCookie(req.cafe), { path: '/' });
-    res.redirect(303, `/s/${req.cafe.slug}`);
   });
 
   const requireStaff = (req, res, next) =>
@@ -187,7 +219,9 @@ export function createApp({ config, db }) {
         token: card.token,
         code: card.code,
         stamps: card.stamps,
+        total: card.total,
         rewardReady: card.stamps >= cafe.stamps_needed,
+        ready: db.readyBonus(card.id),
         status: statusText(cafe.stamps_needed, cafe.reward, card.stamps, { forStaff: true }),
       },
       stats: stats(cafe),
@@ -214,6 +248,12 @@ export function createApp({ config, db }) {
   }));
 
   app.post('/api/s/:slug/redeem', staffApi, withCard((req, res, card) => {
+    const { bonusId } = req.body;
+    if (bonusId !== undefined) {
+      const bonus = Number.isInteger(bonusId) && db.redeemBonus(card, bonusId);
+      if (!bonus) return res.status(409).json({ error: 'That reward has already been given.' });
+      return staffReply(res, req.cafe, bonus.card, bonus.eventId);
+    }
     const result = db.redeem(card, req.cafe.stamps_needed);
     if (!result) return res.status(409).json({ error: 'This card is not full yet.' });
     return staffReply(res, req.cafe, result.card, result.eventId);
@@ -224,6 +264,23 @@ export function createApp({ config, db }) {
     const card = Number.isInteger(eventId) && db.undo(req.cafe.id, eventId);
     if (!card) return res.status(409).json({ error: 'That action can no longer be undone.' });
     return staffReply(res, req.cafe, card);
+  });
+
+  // ---- Owner: the customer list, only for cafés with the optional service ----
+
+  const isOwner = pinLogin({
+    path: '/o', role: 'owner', loginPage: views.ownerLogin, ttl: 12 * HOUR,
+    // Switching the service off also closes the owner's login.
+    hashOf: (cafe) => (cafe.customer_details ? cafe.owner_pin_hash : null),
+  });
+  const yearNow = () =>
+    Number(new Intl.DateTimeFormat('en-CA', { timeZone: config.timeZone, year: 'numeric' }).format());
+
+  app.get('/o/:slug', (req, res) => {
+    if (!req.cafe.customer_details) return notFound(res);
+    if (!isOwner(req)) return res.send(views.ownerLogin(req.cafe));
+    const year = /^20\d\d$/.test(req.query.year) ? Number(req.query.year) : yearNow();
+    return res.send(views.ownerPage(req.cafe, db.yearReport(req.cafe.id, config.timeZone, year), yearNow()));
   });
 
   // ---- Admin ----
@@ -263,9 +320,13 @@ export function createApp({ config, db }) {
   app.get('/admin/new', (req, res) => res.send(views.adminNew(String(randomInt(100000, 1000000)))));
 
   const saveCafe = (existing) => (req, res) => {
-    const { errors, value } = parseCafeInput(req.body, { isNew: !existing });
+    const { errors, value } = parseCafeInput(req.body, { current: existing ? req.cafe : null });
     if (errors.length) return res.status(400).json({ error: errors.join(' ') });
-    const data = { ...value, pinHash: value.pin ? hashPin(value.pin) : undefined };
+    const data = {
+      ...value,
+      pinHash: value.pin ? hashPin(value.pin) : undefined,
+      ownerPinHash: value.ownerPin ? hashPin(value.ownerPin) : undefined,
+    };
     if (existing) {
       db.updateCafe(req.cafe.id, data);
       return res.json({ slug: req.cafe.slug });
@@ -283,6 +344,7 @@ export function createApp({ config, db }) {
       stats: stats(req.cafe),
       customerUrl,
       staffUrl: `${baseUrl(req)}/s/${req.cafe.slug}`,
+      ownerUrl: `${baseUrl(req)}/o/${req.cafe.slug}`,
       qrSvg: await qr(customerUrl),
     }));
   });

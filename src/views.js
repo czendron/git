@@ -1,9 +1,11 @@
-import { COLOUR_PRESETS, statusText, tagline, themeVars } from '../public/shared.js';
+import {
+  COLOUR_PRESETS, MAX_BONUS_LEVELS, MAX_BONUS_STAMPS, MAX_STAMPS, MIN_STAMPS,
+  readyText, statusText, tagline, themeVars,
+} from '../public/shared.js';
 import { html, raw } from './html.js';
 import * as icons from './icons.js';
 
 const TILTS = [-9, 7, -4, 11, -6, 3, -11, 8, -2, 9, -7, 5];
-const MAX_STAMPS = 12;
 const REWARD_IDEAS = ['a free coffee', 'a free pastry', 'a free drink'];
 
 const DEMO_CAFE = {
@@ -34,7 +36,15 @@ function badge(cafe, { placeholder = false } = {}) {
   </span>`;
 }
 
-function loyaltyCard(cafe, stamps, { heading = 'h2', forStaff = false, allSlots = false, placeholderLogo = false } = {}) {
+// Bigger rewards, with progress that counts every stamp the card has ever had.
+const levelRows = (levels, total) => html`<ul class="levels"${hiddenIf(!levels.length)}>${levels.map((level) => html`
+  <li data-every="${level.stamps}" style="--done:${(total % level.stamps) / level.stamps}">
+    <span class="prize">${level.reward}</span><span class="count">${total % level.stamps} of ${level.stamps}</span><span class="bar"></span>
+  </li>`)}</ul>`;
+
+function loyaltyCard(cafe, stamps, {
+  heading = 'h2', forStaff = false, allSlots = false, placeholderLogo = false, total = stamps, ready = [],
+} = {}) {
   const tag = raw(heading);
   return html`<section class="card" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}"
     data-needed="${cafe.stamps_needed}" data-reward="${cafe.reward}">
@@ -47,6 +57,8 @@ function loyaltyCard(cafe, stamps, { heading = 'h2', forStaff = false, allSlots 
   </header>
   ${stampGrid(cafe.stamps_needed, stamps, { allSlots })}
   <p class="card-status" role="status">${statusText(cafe.stamps_needed, cafe.reward, stamps, { forStaff })}</p>
+  <ul class="prizes-ready"${hiddenIf(!ready.length)}>${ready.map((reward) => html`<li>${readyText(reward, { forStaff })}</li>`)}</ul>
+  ${levelRows(cafe.bonus ?? [], total)}
 </section>`;
 }
 
@@ -62,10 +74,36 @@ const copyRow = (url) => html`<div class="copy-row">
   <button type="button" class="btn btn-line btn-small" data-copy="${url}">Copy link</button>
 </div>`;
 
+const shareForm = (cafe, card) => html`<details class="panel share">
+  <summary>Add your name <span class="hint">optional</span></summary>
+  <form class="stack" method="post" action="/card/${card.token}/details">
+    <label>Name <input name="name" required maxlength="60" autocomplete="name"></label>
+    <label><span>Email <span class="hint">optional</span></span>
+      <input name="email" type="email" maxlength="120" autocomplete="email"></label>
+    <label class="check"><input type="checkbox" name="consent" value="yes" required>
+      <span>${cafe.name} can see my name and email with my visits and rewards. I can remove them here any time.</span></label>
+    <button class="btn btn-ink btn-big block">Save</button>
+  </form>
+</details>`;
+
+const pinForm = (cafe, { action, who, error }) => html`<main>
+<form class="panel stack" method="post" action="${action}">
+  <div><h1>${cafe.name}</h1><p class="muted">${who} login</p></div>
+  <label>${who} PIN
+    <input class="code-input" name="pin" type="password" inputmode="numeric" autocomplete="off" required>
+  </label>
+  ${error && html`<p class="toast error" role="alert">${error}</p>`}
+  <button class="btn btn-primary btn-big block">Log in</button>
+</form>
+</main>`;
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
 function cafeForm(cafe, newPin) {
   const values = cafe ?? {
     name: '', reward: REWARD_IDEAS[0], stamps_needed: 8, has_logo: false,
     bg_color: COLOUR_PRESETS[0].bg, accent_color: COLOUR_PRESETS[0].accent,
+    bonus: [], customer_details: 0, owner_pin_hash: null,
   };
   return html`<div class="builder">
 <div class="preview" id="preview">
@@ -83,9 +121,17 @@ function cafeForm(cafe, newPin) {
     <legend>Stamps needed</legend>
     <div class="stepper">
       <button type="button" class="btn btn-line" data-step="-1" aria-label="One stamp fewer">−</button>
-      <input name="stampsNeeded" aria-label="Stamps needed" type="number" inputmode="numeric" min="3" max="12" required value="${values.stamps_needed}">
+      <input name="stampsNeeded" aria-label="Stamps needed" type="number" inputmode="numeric" min="${MIN_STAMPS}" max="${MAX_STAMPS}" required value="${values.stamps_needed}">
       <button type="button" class="btn btn-line" data-step="1" aria-label="One stamp more">+</button>
     </div>
+  </fieldset>
+  <fieldset>
+    <legend>Bigger rewards <span class="hint">optional</span></legend>
+    <p class="hint">These count every stamp the customer has ever had, so they repeat. For example: every 50, a free breakfast.</p>
+    ${Array.from({ length: MAX_BONUS_LEVELS }, (_, i) => html`<div class="row level-row">
+      <label>Every <input name="bonusStamps${i}" type="number" inputmode="numeric" min="${MIN_STAMPS + 1}" max="${MAX_BONUS_STAMPS}" value="${values.bonus[i]?.stamps}"></label>
+      <label class="grow">Prize <input name="bonusReward${i}" maxlength="60" value="${values.bonus[i]?.reward}"></label>
+    </div>`)}
   </fieldset>
   <fieldset>
     <legend>Colours</legend>
@@ -112,13 +158,25 @@ function cafeForm(cafe, newPin) {
       placeholder="${cafe ? 'Leave blank to keep it' : ''}"${cafe ? '' : raw(' required')}>
     <span class="hint">4 to 8 digits. Staff type it once on the shop phone.</span>
   </label>
+  <fieldset>
+    <legend>Customer details <span class="hint">optional service</span></legend>
+    <label class="check"><input type="checkbox" name="customerDetails"${values.customer_details ? raw(' checked') : ''}>
+      <span>Customers can share their name, and the owner gets a private list.</span></label>
+    <label id="owner-pin"${hiddenIf(!values.customer_details)}>Owner PIN
+      <input name="ownerPin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,10}"
+        placeholder="${values.owner_pin_hash ? 'Leave blank to keep it' : ''}"${values.customer_details ? '' : raw(' disabled')}>
+      <span class="hint">6 to 10 digits. For the owner only, different from the staff PIN.</span>
+    </label>
+  </fieldset>
   <p id="form-error" class="toast error" role="alert" hidden></p>
   <button type="submit" class="btn btn-primary btn-big block">${cafe ? 'Save changes' : 'Create café'}</button>
 </form>
 </div>`;
 }
 
-export function createViews({ brandName = 'Stamp Card', contactUrl = '' } = {}) {
+export function createViews({ brandName = 'Stamp Card', contactUrl = '', timeZone = 'Australia/Brisbane' } = {}) {
+  const shortDate = new Intl.DateTimeFormat('en-AU', { timeZone, day: 'numeric', month: 'short' });
+
   function page({ title, body, kind, scripts = [], themeColor, description }) {
     return String(html`<!doctype html>
 <html lang="en-AU">
@@ -233,16 +291,17 @@ ${body}
     <details><summary>What if a customer changes phones?</summary>
       <p>They start a new card on the new phone, and your team can add the stamps they had.</p></details>
     <details><summary>What do you keep about my customers?</summary>
-      <p>A random code, the number of stamps and the dates. No names, emails or phone numbers.</p></details>
+      <p>A random code, the number of stamps and the dates. If your café adds the optional customer list, customers can also choose to share their name and email.</p></details>
   </section>
 </main>
-<footer class="site-foot"><span>${brandName} · Noosa, Queensland</span><span>Cards hold no names, emails or phone numbers.</span></footer>`,
+<footer class="site-foot"><span>${brandName} · Noosa, Queensland</span><span>No name or email needed to get a card.</span></footer>`,
     }),
 
-    message: (title, text) => page({
+    message: (title, text, back) => page({
       kind: 'tool',
       title,
-      body: html`<main><section class="panel stack"><h1>${title}</h1><p>${text}</p></section></main>`,
+      body: html`<main><section class="panel stack"><h1>${title}</h1><p>${text}</p>
+${back && html`<a class="back" href="${back}">${icon('back')}Back</a>`}</section></main>`,
     }),
 
     cafeLanding: (cafe) => page({
@@ -255,19 +314,22 @@ ${loyaltyCard(cafe, 0, { heading: 'h1' })}
 <form class="get" method="post" action="/c/${cafe.slug}/cards">
   <button class="btn btn-ink btn-big block">Get my stamp card</button>
 </form>
-<p class="fine">No app and no sign-up. We don't ask for your name, email or phone.
+<p class="fine">${cafe.customer_details
+    ? 'No app and no sign-up. Adding your name later is up to you.'
+    : "No app and no sign-up. We don't ask for your name, email or phone."}
 A cookie remembers your card on this phone.</p>
 </main>`,
     }),
 
-    cardPage: (cafe, card, qrSvg) => page({
+    cardPage: (cafe, card, qrSvg, ready = []) => page({
       kind: 'customer',
       title: `${cafe.name} stamp card`,
       themeColor: cafe.bg_color,
       scripts: ['/card.js'],
       body: html`<main>
-<div class="ticket" id="live-card" data-token="${card.token}" data-stamps="${card.stamps}">
-  ${loyaltyCard(cafe, card.stamps, { heading: 'h1' })}
+<div class="ticket" id="live-card" data-token="${card.token}" data-total="${card.total}"
+  data-state="${card.stamps}:${card.total}:${ready.length}">
+  ${loyaltyCard(cafe, card.stamps, { heading: 'h1', total: card.total, ready: ready.map((bonus) => bonus.reward) })}
   <section class="stub">
     ${raw(qrSvg)}
     <p class="code">${card.code}</p>
@@ -275,21 +337,53 @@ A cookie remembers your card on this phone.</p>
   </section>
 </div>
 <p class="fine">To find your card again, scan the sign on the counter with this phone.</p>
+${card.customer_name
+    ? html`<form class="fine" method="post" action="/card/${card.token}/details/remove">Your details are saved with ${cafe.name}.
+  <button class="link">Remove them</button></form>`
+    : cafe.customer_details ? shareForm(cafe, card) : ''}
 </main>`,
     }),
 
     staffLogin: (cafe, error) => page({
       kind: 'tool',
       title: `${cafe.name}: staff login`,
+      body: pinForm(cafe, { action: `/s/${cafe.slug}/login`, who: 'Staff', error }),
+    }),
+
+    ownerLogin: (cafe, error) => page({
+      kind: 'tool',
+      title: `${cafe.name}: owner login`,
+      body: pinForm(cafe, { action: `/o/${cafe.slug}/login`, who: 'Owner', error }),
+    }),
+
+    ownerPage: (cafe, report, thisYear) => page({
+      kind: 'tool',
+      title: `${cafe.name}: your customers`,
       body: html`<main>
-<form class="panel stack" method="post" action="/s/${cafe.slug}/login">
-  <div><h1>${cafe.name}</h1><p class="muted">Staff login</p></div>
-  <label>Staff PIN
-    <input class="code-input" name="pin" type="password" inputmode="numeric" autocomplete="off" required>
-  </label>
-  ${error && html`<p class="toast error" role="alert">${error}</p>`}
-  <button class="btn btn-primary btn-big block">Log in</button>
-</form>
+<header class="top">
+  <h1 class="shop-name">${cafe.name}</h1>
+  <form method="post" action="/o/${cafe.slug}/logout"><button class="link">Log out</button></form>
+</header>
+<nav class="chips" aria-label="Year">${[...new Set([thisYear, ...report.years])].sort((a, b) => b - a).map((year) => html`
+  <a class="chip" href="/o/${cafe.slug}?year=${year}"${year === report.year ? raw(' aria-current="page"') : ''}>${year}</a>`)}</nav>
+<dl class="stats">
+  <div><dt>Cards used</dt><dd data-report="used">${report.used}</dd></div>
+  <div><dt>Cards not used</dt><dd data-report="unused">${report.unused}</dd></div>
+  <div><dt>Rewards given</dt><dd data-report="rewards">${report.rewards}</dd></div>
+  <div><dt>Came back another day</dt><dd data-report="returning">${report.returning}</dd></div>
+</dl>
+<h2>Customers who shared their name</h2>
+${report.people.length === 0 ? html`<p class="panel">Nobody yet. Customers find the option under their card.</p>` : ''}
+<ul class="people">${report.people.map((person) => html`
+  <li class="panel">
+    <strong>${person.name}</strong>
+    ${person.email && html`<span>${person.email}</span>`}
+    <span class="muted">${person.visits
+      ? `${plural(person.visits, 'visit')} · ${plural(person.stamps, 'stamp')} · ${plural(person.rewards, 'reward')} · last ${shortDate.format(person.last)}`
+      : `No visits in ${report.year}`}</span>
+  </li>`)}
+</ul>
+${report.anonymous > 0 ? html`<p class="fine">Cards used in ${report.year} without a name: ${report.anonymous}</p>` : ''}
 </main>`,
     }),
 
@@ -322,6 +416,7 @@ A cookie remembers your card on this phone.</p>
     <p class="muted">Card <b id="card-code"></b></p>
     ${loyaltyCard(cafe, 0, { forStaff: true })}
     <button class="btn btn-sun btn-big block" id="redeem" type="button" hidden>Redeem reward</button>
+    <div id="bonus-actions" class="stack" hidden></div>
     <button class="btn btn-primary btn-big block" type="button" data-add="1">+1 stamp</button>
     <div class="row">
       <button class="btn btn-line grow" type="button" data-add="2">+2 stamps</button>
@@ -379,7 +474,7 @@ ${cafeForm(null, newPin)}
 </main>`,
     }),
 
-    adminCafe: ({ cafe, stats, customerUrl, staffUrl, qrSvg }) => page({
+    adminCafe: ({ cafe, stats, customerUrl, staffUrl, ownerUrl, qrSvg }) => page({
       kind: 'tool wide',
       title: cafe.name,
       scripts: ['/admin.js'],
@@ -402,6 +497,11 @@ ${statList(stats)}
     <p>Open this link on it and log in with the staff PIN. Then save it to the home screen.</p>
     ${copyRow(staffUrl)}
   </li>
+  ${cafe.customer_details ? html`<li class="panel stack">
+    <h2><b class="step-num">3</b>Give the owner their page</h2>
+    <p>Who used their card each year, and the customers who shared their name. It opens with the owner PIN.</p>
+    ${copyRow(ownerUrl)}
+  </li>` : ''}
 </ol>
 <details class="edit">
   <summary>Edit the card</summary>
@@ -422,8 +522,9 @@ and won't work on a customer's phone. Set BASE_URL first.</p>`}
   <h1>${cafe.name}</h1>
   <p class="sheet-lead">Scan for your stamp card</p>
   <div class="qr-box">${raw(qrSvg)}</div>
-  ${stampGrid(cafe.stamps_needed, 0)}
+  ${cafe.bonus.length ? '' : stampGrid(cafe.stamps_needed, 0)}
   <p class="sheet-offer">${tagline(cafe.stamps_needed, cafe.reward)}</p>
+  ${cafe.bonus.map((level) => html`<p class="sheet-extra">Every ${level.stamps} stamps: ${level.reward}</p>`)}
   <p class="sheet-small">Point your phone camera at the code. No app needed.</p>
 </section>
 <button class="btn btn-primary btn-big block no-print" type="button" data-print>Print</button>

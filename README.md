@@ -13,6 +13,25 @@ A interface é em inglês, para o público australiano.
 | Você (cadastra os cafés) | `/admin` |
 | Cliente | `/c/nome-do-cafe` |
 | Equipe do café | `/s/nome-do-cafe` (PIN) |
+| Dono do café (serviço opcional) | `/o/nome-do-cafe` (outro PIN) |
+
+## Prêmios
+
+- **Prêmio do cartão:** de 3 a 20 carimbos. Cartão cheio, a equipe resgata e ele recomeça.
+- **Prêmios maiores (até 3, opcionais):** "a cada 50 carimbos, um café da manhã". Contam todos os carimbos que o cliente já teve, então se repetem, e resgatar não gasta carimbos. Um prêmio criado depois só vale para os próximos carimbos.
+
+Exemplo: cartão de 5 com café grátis e prêmio maior a cada 50. Em 50 cafés pagos, o cliente ganha 10 cafés e 1 café da manhã.
+
+## Serviço opcional: conhecer os clientes
+
+Ligado café por café, no cadastro.
+
+- O cliente **escolhe** se informa nome e e-mail (o e-mail é opcional) e pode apagar quando quiser.
+- O dono vê, por ano: cartões usados e não usados, prêmios dados, quem voltou e a lista de quem informou o nome.
+- A equipe não vê nome nem e-mail, e eles não aparecem no cartão.
+- Desligar o serviço fecha a página do dono. O que já foi informado continua guardado até o cliente apagar.
+- O app **não envia e-mails**. Para mandar ofertas seria preciso um consentimento separado e opção de descadastro (Spam Act).
+- Antes de usar com clientes de verdade, publique uma política de privacidade.
 
 ## Rodar no seu computador
 
@@ -55,12 +74,13 @@ A home tem um cartão que o dono do café pode testar no próprio celular. No ca
 
 - **Apple Wallet e Google Wallet.** Dependem de uma conta Apple Developer e de uma conta de emissor do Google Wallet.
 - **Recuperação de cartão.** Quem troca de celular, apaga os cookies ou usa aba anônima começa um cartão novo.
-- Página separada para o dono (os números aparecem na tela da equipe).
 - Backup automático, cobrança, exclusão de café e página de política de privacidade.
 
 ## Dados guardados
 
-Por cartão: um código aleatório, o número de carimbos e as datas. Não pede nome, e-mail nem telefone.
+Por cartão: um código aleatório, o número de carimbos e as datas. Nome e e-mail só existem se o café tiver o serviço opcional **e** o cliente decidir informar. Nunca pede telefone.
+
+Quem hospeda o sistema (você) tem acesso ao banco de dados, inclusive a esses nomes e e-mails.
 
 ## Testes
 

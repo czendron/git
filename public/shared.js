@@ -18,15 +18,24 @@ export function inkFor(hex) {
   return (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? '#141726' : '#ffffff';
 }
 
+// Stamps on the card itself. Bigger rewards sit underneath and count every stamp ever.
+export const MIN_STAMPS = 3;
+export const MAX_STAMPS = 20;
+export const MAX_BONUS_LEVELS = 3;
+export const MAX_BONUS_STAMPS = 200;
+
 export function themeVars(background, accent, needed) {
-  // One extra slot on the card shows the reward.
+  // One extra slot on the card shows the reward. Big cards use three rows.
   const slots = needed + 1;
-  const columns = slots <= 5 ? slots : Math.ceil(slots / 2);
+  const columns = slots <= 5 ? slots : Math.ceil(slots / (slots <= 14 ? 2 : 3));
   return `--card-bg:${background};--card-ink:${inkFor(background)};--accent:${accent};` +
     `--accent-ink:${inkFor(accent)};--columns:${columns}`;
 }
 
 export const tagline = (needed, reward) => `Collect ${needed} stamps, get ${reward}`;
+
+export const readyText = (reward, { forStaff = false } = {}) =>
+  `Ready: ${reward}.${forStaff ? '' : ' Show this to staff.'}`;
 
 export function statusText(needed, reward, stamps, { forStaff = false } = {}) {
   const left = needed - stamps;

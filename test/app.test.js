@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -234,4 +238,182 @@ test('the contact button only appears with a safe link', () => {
   const page = createViews({ brandName: 'Test Brand', contactUrl: 'mailto:hello@example.com' }).home();
   assert.match(page, /href="mailto:hello@example.com">Get it for your café/);
   assert.match(page, /Test Brand/);
+});
+
+const OWNER_PIN = '70417041';
+const DETAILS = { name: 'Sam Rivers', email: 'sam@example.com', consent: 'yes' };
+const PRIVATE = /Sam Rivers|sam@example\.com/;
+
+test('bigger rewards count every stamp and are claimed one by one', async () => {
+  const slug = await createCafe({ name: 'Levels', bonus: [{ stamps: 5, reward: 'a free breakfast' }] });
+  const { token } = await newCard(slug);
+  const staff = await staffBrowser(slug);
+  const call = (action, json) => staff(`/api/s/${slug}/${action}`, { json });
+
+  assert.deepEqual((await call('stamp', { card: token, amount: 3 })).json().card.ready, []);
+  const fifth = (await call('stamp', { card: token, amount: 2 })).json().card;
+  assert.deepEqual(fifth.ready.map((bonus) => bonus.reward), ['a free breakfast']);
+  const bonusId = fifth.ready[0].id;
+
+  // The card's own reward works as before and leaves the bigger one waiting.
+  const emptied = (await call('redeem', { card: token })).json().card;
+  assert.deepEqual([emptied.stamps, emptied.total, emptied.ready.length], [2, 5, 1]);
+  const live = (await browser()(`/api/cards/${token}`)).json();
+  assert.deepEqual(live.ready, ['a free breakfast']);
+  assert.match((await browser()(`/card/${token}`)).body, /Ready: a free breakfast\. Show this to staff\./);
+
+  const given = (await call('redeem', { card: token, bonusId })).json();
+  assert.equal(given.card.stamps, 2, 'a bigger reward uses up no stamps');
+  assert.deepEqual(given.card.ready, []);
+  assert.equal(given.stats.rewards, 2);
+  assert.equal((await call('redeem', { card: token, bonusId })).status, 409);
+  assert.equal((await call('undo', { eventId: given.eventId })).json().card.ready.length, 1);
+
+  // Another customer's card can't claim it, and undoing the stamps that earned one removes it.
+  const other = await newCard(slug);
+  assert.equal((await call('redeem', { card: other.token, bonusId })).status, 409);
+  const five = (await call('stamp', { card: other.token, amount: 5 })).json();
+  assert.equal(five.card.ready.length, 1);
+  const undone = (await call('undo', { eventId: five.eventId })).json().card;
+  assert.deepEqual([undone.stamps, undone.total, undone.ready], [0, 0, []]);
+});
+
+test('a bigger reward added later is not handed out for past stamps', () => {
+  const store = openDb(':memory:');
+  const cafe = store.createCafe({ ...CAFE, logo: undefined, pinHash: 'unused' });
+  const card = store.createCard(cafe.id);
+  store.addStamps(card, 5);
+  store.addStamps(card, 1);
+  store.updateCafe(cafe.id, { ...CAFE, logo: undefined, bonus: [{ stamps: 5, reward: 'a free breakfast' }] });
+  store.addStamps(card, 1);
+  assert.deepEqual(store.readyBonus(card.id), []);
+  store.addStamps(card, 3);
+  assert.equal(store.readyBonus(card.id).length, 1);
+  store.close();
+});
+
+test('card sizes and bigger rewards are validated', async () => {
+  const admin = await adminBrowser();
+  const bad = [
+    { stampsNeeded: 21 },
+    { bonus: [{ stamps: 3, reward: 'not bigger than the card' }] },
+    { bonus: [{ stamps: 10, reward: '' }] },
+    { bonus: [{ stamps: '', reward: 'no number' }] },
+    { bonus: [{ stamps: 10, reward: 'one' }, { stamps: 10, reward: 'two' }] },
+    { bonus: [5, 10, 15, 20].map((stamps) => ({ stamps, reward: 'too many' })) },
+  ];
+  for (const change of bad) {
+    const response = await admin('/admin/cafes', { json: { ...CAFE, ...change } });
+    assert.equal(response.status, 400, JSON.stringify(change));
+  }
+  await createCafe({ name: 'Big Card', stampsNeeded: 20, bonus: [{ stamps: '', reward: '' }] });
+});
+
+test('without the optional service nobody is asked for a name', async () => {
+  const slug = await createCafe({ name: 'Plain' });
+  const { customer, token } = await newCard(slug);
+  assert.doesNotMatch((await customer(`/card/${token}`)).body, /Add your name/);
+  assert.equal((await customer(`/card/${token}/details`, { form: DETAILS })).status, 404);
+  assert.equal((await customer(`/o/${slug}`)).status, 404);
+  assert.equal((await customer(`/o/${slug}/login`, { form: { pin: CAFE.pin } })).status, 404);
+});
+
+test('only the owner sees the customers who chose to share', async () => {
+  const slug = await createCafe({ name: 'Sharing', customerDetails: true, ownerPin: OWNER_PIN });
+  const { customer, token } = await newCard(slug);
+  await newCard(slug); // stays anonymous and unused
+  const staff = await staffBrowser(slug);
+  const share = (details) => customer(`/card/${token}/details`, { form: details });
+
+  assert.match((await customer(`/card/${token}`)).body, /Add your name/);
+  assert.equal((await share({ ...DETAILS, consent: '' })).status, 400);
+  assert.equal((await share({ ...DETAILS, email: 'nope' })).status, 400);
+  assert.equal((await share(DETAILS)).status, 303);
+
+  // The card's QR code gets shown around, so details are never put on the card or sent to staff.
+  assert.doesNotMatch((await customer(`/card/${token}`)).body, PRIVATE);
+  const stamped = await staff(`/api/s/${slug}/stamp`, { json: { card: token, amount: 2 } });
+  assert.doesNotMatch(stamped.body, PRIVATE);
+  assert.doesNotMatch((await staff(`/o/${slug}`)).body, PRIVATE);
+
+  const owner = browser();
+  assert.equal((await owner(`/o/${slug}/login`, { form: { pin: CAFE.pin } })).status, 401);
+  assert.equal((await owner(`/o/${slug}/login`, { form: { pin: OWNER_PIN } })).status, 303);
+  let page = (await owner(`/o/${slug}`)).body;
+  assert.match(page, /Sam Rivers/);
+  assert.match(page, /sam@example\.com/);
+  assert.match(page, /1 visit · 2 stamps · 0 rewards/);
+  assert.match(page, /data-report="used">1</);
+  assert.match(page, /data-report="unused">1</);
+
+  assert.equal((await customer(`/card/${token}/details/remove`, { method: 'POST' })).status, 303);
+  page = (await owner(`/o/${slug}`)).body;
+  assert.doesNotMatch(page, PRIVATE);
+  assert.match(page, /data-report="used">1</);
+});
+
+test('the owner PIN is required and never matches the staff PIN', async () => {
+  const admin = await adminBrowser();
+  for (const change of [{}, { ownerPin: '123' }, { ownerPin: CAFE.pin }]) {
+    const response = await admin('/admin/cafes', { json: { ...CAFE, customerDetails: true, ...change } });
+    assert.equal(response.status, 400, JSON.stringify(change));
+  }
+  const slug = await createCafe({ name: 'Two Pins', customerDetails: true, ownerPin: OWNER_PIN });
+  const save = async (change) => (await admin(`/admin/cafes/${slug}`, {
+    json: { ...CAFE, name: 'Two Pins', logo: '', pin: '', customerDetails: true, ...change },
+  })).status;
+  assert.equal(await save({ ownerPin: CAFE.pin }), 400);
+  assert.equal(await save({ pin: OWNER_PIN }), 400);
+  assert.equal(await save({}), 200, 'blank fields keep both PINs');
+
+  const login = () => browser()(`/o/${slug}/login`, { form: { pin: OWNER_PIN } });
+  assert.equal((await login()).status, 303);
+  assert.equal(await save({ customerDetails: false }), 200);
+  assert.equal((await login()).status, 404, 'switching the service off closes the owner page');
+});
+
+test('the yearly report splits cards used and not used, in Queensland time', () => {
+  const store = openDb(':memory:');
+  const cafe = store.createCafe({ ...CAFE, logo: undefined, pinHash: 'unused' });
+  const regular = store.createCard(cafe.id, Date.parse('2027-02-01T00:00:00Z'));
+  const quiet = store.createCard(cafe.id, Date.parse('2027-02-01T00:00:00Z'));
+  store.createCard(cafe.id, Date.parse('2028-03-01T00:00:00Z'));
+  store.saveDetails(quiet.id, { name: 'Alex', email: '' });
+  store.addStamps(regular, 1, Date.parse('2027-02-02T00:00:00Z'));
+  // 14:30 UTC on 31 December is already the new year in Noosa.
+  store.addStamps(regular, 1, Date.parse('2027-12-31T14:30:00Z'));
+
+  const report = store.yearReport(cafe.id, 'Australia/Brisbane', 2027);
+  assert.deepEqual([report.used, report.unused, report.anonymous], [1, 1, 1]);
+  assert.deepEqual(report.people, [{ name: 'Alex', email: null, visits: 0, stamps: 0, rewards: 0, last: null }]);
+  assert.deepEqual(report.years, [2028, 2027]);
+  assert.equal(store.yearReport(cafe.id, 'Australia/Brisbane', 2028).used, 1);
+  store.close();
+});
+
+test('a database from the first version is upgraded without losing stamps', () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'loyalty-'));
+  const file = path.join(folder, 'old.db');
+  const old = new DatabaseSync(file);
+  old.exec(`
+    CREATE TABLE cafes (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, reward TEXT NOT NULL,
+      stamps_needed INTEGER NOT NULL, bg_color TEXT NOT NULL, accent_color TEXT NOT NULL, logo BLOB,
+      pin_hash TEXT NOT NULL, updated_at INTEGER NOT NULL);
+    CREATE TABLE cards (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL, token TEXT NOT NULL UNIQUE,
+      code TEXT NOT NULL, stamps INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    CREATE TABLE events (id INTEGER PRIMARY KEY, cafe_id INTEGER NOT NULL, card_id INTEGER NOT NULL,
+      type TEXT NOT NULL, amount INTEGER NOT NULL, undone INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    INSERT INTO cafes VALUES (1, 'old', 'Old', 'a free coffee', 8, '#000000', '#ffffff', NULL, 'x', 1);
+    INSERT INTO cards VALUES (1, 1, 'kept', 'ABCDEF', 2, 1);
+    INSERT INTO events VALUES (1, 1, 1, 'redeem', 8, 0, 1);
+  `);
+  old.close();
+
+  const store = openDb(file);
+  const card = store.cardByToken('kept');
+  assert.deepEqual([card.stamps, card.total], [2, 10]);
+  assert.deepEqual(store.cafeBySlug('old').bonus, []);
+  store.close();
+  openDb(file).close(); // opening it again changes nothing
+  rmSync(folder, { recursive: true });
 });

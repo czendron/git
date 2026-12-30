@@ -1,5 +1,7 @@
-import { setStamps } from './card-ui.js';
-import { statusText, tagline, themeVars } from './shared.js';
+import { setBonus, setStamps } from './card-ui.js';
+import {
+  MAX_BONUS_LEVELS, MAX_STAMPS, MIN_STAMPS, statusText, tagline, themeVars,
+} from './shared.js';
 
 document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
 
@@ -17,12 +19,15 @@ for (const button of document.querySelectorAll('[data-copy]')) {
 // The PIN is stored hashed, so it can only be shown right after it is set.
 const pinNote = document.getElementById('pin-note');
 if (pinNote) {
-  const key = `pin:${pinNote.dataset.slug}`;
-  const pin = sessionStorage.getItem(key);
-  if (pin) {
-    pinNote.textContent = `Saved. Staff PIN: ${pin}. Write it down, it won't be shown again.`;
+  const saved = [['Staff PIN', `pin:${pinNote.dataset.slug}`], ['Owner PIN', `owner-pin:${pinNote.dataset.slug}`]]
+    .flatMap(([label, key]) => {
+      const pin = sessionStorage.getItem(key);
+      sessionStorage.removeItem(key);
+      return pin ? [`${label}: ${pin}.`] : [];
+    });
+  if (saved.length) {
+    pinNote.textContent = `Saved. ${saved.join(' ')} Write it down, it won't be shown again.`;
     pinNote.hidden = false;
-    sessionStorage.removeItem(key);
   }
 }
 
@@ -40,8 +45,31 @@ if (form) {
     error.hidden = !text;
   };
 
+  const bonusRows = () => Array.from({ length: MAX_BONUS_LEVELS }, (_, i) =>
+    ({ stamps: field(`bonusStamps${i}`).value.trim(), reward: field(`bonusReward${i}`).value.trim() }));
+
+  // Draws the bigger rewards under the preview card as they are typed.
+  function previewBonus() {
+    const list = card.querySelector('.levels');
+    const levels = bonusRows().filter(({ stamps, reward }) => Number(stamps) > 0 && reward)
+      .sort((a, b) => a.stamps - b.stamps);
+    list.replaceChildren(...levels.map(({ stamps, reward }) => {
+      const row = document.createElement('li');
+      row.dataset.every = stamps;
+      for (const [name, text] of [['prize', reward], ['count', ''], ['bar', '']]) {
+        const part = document.createElement('span');
+        part.className = name;
+        part.textContent = text;
+        row.append(part);
+      }
+      return row;
+    }));
+    list.hidden = levels.length === 0;
+    setBonus(card, 3, []);
+  }
+
   function updatePreview() {
-    const needed = Math.min(12, Math.max(3, Math.round(Number(field('stampsNeeded').value)) || 8));
+    const needed = Math.min(MAX_STAMPS, Math.max(MIN_STAMPS, Math.round(Number(field('stampsNeeded').value)) || 8));
     const name = field('name').value.trim();
     const reward = field('reward').value;
     const bg = field('bgColor').value;
@@ -57,6 +85,10 @@ if (form) {
       slot.hidden = i >= needed;
     });
     setStamps(card, 3);
+    previewBonus();
+    const sharing = field('customerDetails').checked;
+    document.getElementById('owner-pin').hidden = !sharing;
+    field('ownerPin').disabled = !sharing;
     for (const swatch of swatches) {
       swatch.setAttribute('aria-pressed', swatch.dataset.bg === bg && swatch.dataset.accent === accent);
     }
@@ -80,7 +112,7 @@ if (form) {
     if (!button) return;
     if (button.dataset.step) {
       const input = field('stampsNeeded');
-      input.value = Math.min(12, Math.max(3, (Number(input.value) || 8) + Number(button.dataset.step)));
+      input.value = Math.min(MAX_STAMPS, Math.max(MIN_STAMPS, (Number(input.value) || 8) + Number(button.dataset.step)));
     } else if (button.dataset.reward) {
       field('reward').value = button.dataset.reward;
     } else if (button.dataset.bg) {
@@ -115,7 +147,9 @@ if (form) {
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     const pin = field('pin').value.trim();
-    const body = { pin, logo };
+    const customerDetails = field('customerDetails').checked;
+    const ownerPin = customerDetails ? field('ownerPin').value.trim() : '';
+    const body = { pin, logo, customerDetails, ownerPin, bonus: bonusRows() };
     for (const name of ['name', 'reward', 'stampsNeeded', 'bgColor', 'accentColor']) body[name] = field(name).value;
     try {
       const response = await fetch(form.dataset.action, {
@@ -126,6 +160,7 @@ if (form) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Something went wrong. Try again.');
       if (pin) sessionStorage.setItem(`pin:${data.slug}`, pin);
+      if (ownerPin) sessionStorage.setItem(`owner-pin:${data.slug}`, ownerPin);
       window.location.assign(`/admin/cafes/${data.slug}`);
     } catch (failure) {
       showError(failure.message);

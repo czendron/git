@@ -1,4 +1,5 @@
-import { setStamps } from './card-ui.js';
+import { setBonus, setStamps } from './card-ui.js';
+import { readyText } from './shared.js';
 
 const staff = document.getElementById('staff');
 const { slug } = staff.dataset;
@@ -43,6 +44,16 @@ function show(data) {
   setStamps(cardElement, card.stamps, { animate: sameCard });
   cardElement.querySelector('.card-status').textContent = card.status;
   $('redeem').hidden = !card.rewardReady;
+  setBonus(cardElement, card.total, card.ready.map(({ reward }) => readyText(reward, { forStaff: true })));
+  $('bonus-actions').replaceChildren(...card.ready.map(({ id, reward }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sun btn-big block';
+    button.dataset.bonus = id;
+    button.textContent = `Redeem: ${reward}`;
+    return button;
+  }));
+  $('bonus-actions').hidden = card.ready.length === 0;
   for (const [name, value] of Object.entries(data.stats)) {
     const target = staff.querySelector(`[data-stat="${name}"]`);
     if (target) target.textContent = value;
@@ -139,6 +150,11 @@ for (const button of result.querySelectorAll('[data-add]')) {
 }
 
 $('redeem').addEventListener('click', () => act('redeem', { card: card.token }, 'Reward redeemed'));
+
+$('bonus-actions').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (button) act('redeem', { card: card.token, bonusId: Number(button.dataset.bonus) }, 'Reward redeemed');
+});
 
 $('undo').addEventListener('click', async () => {
   await act('undo', { eventId: lastEventId });
