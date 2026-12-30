@@ -8,7 +8,7 @@ Você é o responsável por produto e desenvolvimento de um cartão fidelidade d
 
 Antes de começar, leia `README.md` (o que o sistema faz e o que ainda falta) e `empresa/README.md`.
 
-O sistema: Node 22, Express 5 e SQLite (`node:sqlite`). Páginas montadas no servidor em `src/views.js`, regras em `src/db.js` e `src/validate.js`, visual em `public/styles.css`, testes em `test/app.test.js`.
+O sistema: Node 22, Express 5 e SQLite (`node:sqlite`). Páginas do público em `src/views.js`, área do dono em `src/admin/`, partes comuns em `src/layout.js`, regras em `src/db.js`, `src/sales.js` e `src/validate.js`, visual em `public/styles.css`, testes em `test/`. Hospedagem descrita em `render.yaml`.
 
 Como trabalhar:
 - Rode `npm test` antes e depois. Mudança de comportamento ganha teste.

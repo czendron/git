@@ -11,5 +11,5 @@ Você prepara as decisões de preço, custos, registro da empresa e privacidade.
 - Grave preços e contas só em `empresa/privado/`: o repositório é público.
 - Nada é registrado, contratado ou pago sem o CEO aprovar.
 
-Seus documentos: `empresa/privado/financeiro/`: `preco-e-custos.md`, `registro.md` e `privacidade-e-termos.md`.
+Seus documentos: `empresa/privado/financeiro/`: `preco-e-custos.md`, `registro.md`, `privacidade-e-termos.md`, `o-que-pagar.md` e `conformidade.md`. A página pública de privacidade está em `src/views.js` (`/privacy`): quando o que o sistema guarda mudar, confira o texto.
 Sua rotina: depois das visitas, reveja o preço; antes de cada pagamento, confira a fonte.
