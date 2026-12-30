@@ -76,17 +76,21 @@ export function contentStore({ get, all, run, transaction }) {
     listPosts: () => all(`SELECT posts.*, (SELECT COUNT(*) FROM post_media WHERE post_id = posts.id) AS files
       FROM posts ORDER BY day = '', day, CAST(number AS INTEGER), id`),
     // Skips rows that are already in the queue, so the same sheet can be imported twice.
-    // A row is already in the queue if the same day has that number or title, or if that number and
-    // title haven't been posted yet. So next month's calendar, numbered from 1 again, still comes in.
+    // A numbered row is already in the queue if that number is on the same day, or has the same title
+    // and hasn't been posted. Without numbers, the title and day must match. So next month's calendar,
+    // numbered from 1 again, still comes in.
     importPosts(rows) {
       return transaction(() => {
         let added = 0;
         for (const row of rows) {
           const day = row.day ?? '';
+          const number = row.number ?? '';
           const known = get(
-            `SELECT 1 FROM posts WHERE (day = ? AND (title = ? OR (number != '' AND number = ?)))
-             OR (number != '' AND number = ? AND title = ? AND status != 'posted')`,
-            day, row.title, row.number ?? '', row.number ?? '', row.title,
+            `SELECT 1 FROM posts WHERE
+               (number != '' AND ? != '' AND number = ?
+                 AND ((day != '' AND day = ?) OR (title = ? AND (day = ? OR status != 'posted'))))
+               OR ((number = '' OR ? = '') AND title = ? AND day = ?)`,
+            number, number, day, row.title, day, number, row.title, day,
           );
           if (known) continue;
           createPost(row);

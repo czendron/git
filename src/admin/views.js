@@ -54,6 +54,8 @@ export function createAdminViews(config) {
   } = config;
   // Notes are moments in time, so they show the date it was where the founder is.
   const noteDay = new Intl.DateTimeFormat('pt-BR', { timeZone, day: '2-digit', month: '2-digit' });
+  const noteTime = new Intl.DateTimeFormat('pt-BR', { timeZone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const copyName = (copy) => (copy.day ? day(copy.day) : `antes de restaurar, ${noteTime.format(new Date(copy.made))}`);
   const me = senderName || '[your name]';
   const site = baseUrl || '[site]';
 
@@ -269,7 +271,7 @@ ${[followUps, requests, trialsEnding, overdue, stale, stopped, posts].some((list
   <h2>Para fazer</h2>
   <ul class="plain">
     ${followUps.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: ${lead.next_step || 'acompanhar'}</a>
-      <span class="muted">${lead.next_date < today ? `atrasado desde ${day(lead.next_date)}` : 'hoje'}</span></li>`)}
+      <span class="muted">${lead.next_date < today ? `atrasado desde ${day(lead.next_date)}` : 'hoje'}${lead.asked ? ' · pediu contato pelo site' : ''}</span></li>`)}
     ${requests.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: pediu contato pelo site</a></li>`)}
     ${trialsEnding.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: ${lead.trial_ends ? `teste acaba ${day(lead.trial_ends)}` : 'em teste, falta a data do fim'}</a></li>`)}
     ${overdue.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: ${lead.paid_until ? 'pagamento vencido' : 'cliente sem pagamento registrado'}</a>
@@ -680,31 +682,32 @@ ${localOnly ? html`<p class="toast error no-print" role="alert" lang="pt-BR">Nã
 </main>`,
     }),
 
-    system: ({ checks, backups, siteUrl, restored, failed, visitorIp }) => adminPage({
+    system: ({ checks, backups, copies, siteUrl, restored, failed, visitorIp }) => adminPage({
       title: 'Sistema',
       tab: 'system',
       body: html`<h1>Sistema</h1>
 ${restored ? html`<p class="toast" role="status">Cópia restaurada.</p>` : ''}
-${failed ? html`<p class="toast error" role="alert">Nada mudou. Escolha o dia e escreva RESTAURAR.</p>` : ''}
+${failed ? html`<p class="toast error" role="alert">Nada mudou. Escolha a cópia e escreva RESTAURAR.</p>` : ''}
 <section class="panel stack">
   <h2>Cópia de segurança</h2>
   <p>Baixe uma cópia e guarde fora da hospedagem. Ela tem os dados dos clientes: guarde em lugar seguro.</p>
   <a class="btn btn-primary" href="/admin/system/backup">Baixar cópia agora</a>
   <p class="hint">Cópias automáticas no servidor: ${backups.length === 0 ? 'nenhuma ainda' : `${backups.length}, a mais nova de ${day(backups[0])}`}.</p>
-  ${backups.length ? html`<details>
-    <summary>Cópias automáticas: baixar ou voltar a um dia</summary>
-    <ul class="plain">${backups.map((copy) => html`
-      <li><a href="/admin/system/backups/${copy}">Baixar a de ${day(copy)}</a></li>`)}</ul>
-    <form class="stack" method="post" action="/admin/system/restore-daily" data-confirm="Voltar o sistema para esse dia? Antes, guardo uma cópia de hoje.">
-      <label>Voltar para o dia ${select('day', backups, backups[0], Object.fromEntries(backups.map((copy) => [copy, day(copy)])))}</label>
+  ${copies.length ? html`<details>
+    <summary>Cópias no servidor: baixar ou voltar a uma delas</summary>
+    <ul class="plain">${copies.map((copy) => html`
+      <li><a href="/admin/system/backups/${copy.id}">Baixar: ${copyName(copy)}</a></li>`)}</ul>
+    <form class="stack" method="post" action="/admin/system/restore-copy" data-confirm="Voltar o sistema para essa cópia? Antes, guardo uma cópia de como está agora.">
+      <label>Voltar para ${select('copy', copies.map((copy) => copy.id), backups[0] ?? copies[0].id,
+        Object.fromEntries(copies.map((copy) => [copy.id, copyName(copy)])))}</label>
       <label>Para confirmar, escreva RESTAURAR <input name="confirm" autocomplete="off" required></label>
-      <button class="btn btn-danger block">Voltar para esse dia</button>
+      <button class="btn btn-danger block">Voltar para essa cópia</button>
     </form>
   </details>` : ''}
   <details>
     <summary>Restaurar de um arquivo</summary>
     <form id="restore-form" class="stack">
-      <p class="hint">Troca tudo o que está no sistema pelo conteúdo do arquivo. Antes, o sistema guarda uma cópia do que há hoje.</p>
+      <p class="hint">Troca tudo o que está no sistema pelo conteúdo do arquivo. Antes, o sistema guarda uma cópia de como está agora.</p>
       <label>Arquivo da cópia (.db) <input type="file" id="restore-file" accept=".db" required></label>
       <label>Para confirmar, escreva RESTAURAR <input id="restore-word" autocomplete="off" required></label>
       <p id="restore-error" class="toast error" role="alert" hidden></p>

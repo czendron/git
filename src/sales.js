@@ -7,6 +7,7 @@ export const LEAD_STATUSES = ['to_visit', 'visited', 'interested', 'trial', 'cus
 export const PRIORITIES = ['A', 'B', 'C'];
 // How a note from the public form starts, so the home screen can pick it up.
 export const SITE_REQUEST = 'Pediu contato pelo site.';
+export const SITE_NEXT_STEP = 'Responder o pedido feito pelo site';
 
 export const SALES_SCHEMA = `
   CREATE TABLE IF NOT EXISTS leads (

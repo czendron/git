@@ -612,13 +612,72 @@ test('daily copies can be downloaded and brought back from the Sistema tab', asy
   const slug = await createCafe(admin, { name: 'Yesterday' });
   dailyBackup(app.db, folder, { timeZone: 'Australia/Brisbane' });
   const [day] = listBackups(folder);
-  assert.match((await admin('/admin/system')).body, /Voltar para esse dia/);
+  assert.match((await admin('/admin/system')).body, /Voltar para essa cópia/);
   const copy = await admin(`/admin/system/backups/${day}`);
   assert.equal(copy.bytes.subarray(0, 15).toString(), 'SQLite format 3');
   assert.equal((await admin('/admin/system/backups/2001-01-01')).status, 404);
   app.db.deleteCafe(app.db.cafeBySlug(slug).id);
-  const restore = (confirm) => admin('/admin/system/restore-daily', { form: { day, confirm } });
-  assert.equal((await restore('sim')).location, '/admin/system?restore=failed');
-  assert.equal((await restore('RESTAURAR')).location, '/admin/system?restored=1');
+  const restore = (copy, confirm) => admin('/admin/system/restore-copy', { form: { copy, confirm } });
+  assert.equal((await restore(day, 'sim')).location, '/admin/system?restore=failed');
+  assert.equal((await restore('../server', 'RESTAURAR')).location, '/admin/system?restore=failed');
+  assert.equal((await restore(day, 'RESTAURAR')).location, '/admin/system?restored=1');
   assert.ok(app.db.cafeBySlug(slug));
+
+  // Going back to the wrong day can be undone: what there was just before is kept and listed.
+  const added = await createCafe(admin, { name: 'Added Today' });
+  await restore(day, 'RESTAURAR');
+  assert.equal(app.db.cafeBySlug(added), undefined);
+  const [, id] = /backups\/(antes-\d+)">/.exec((await admin('/admin/system')).body);
+  assert.equal((await admin(`/admin/system/backups/${id}`)).status, 200);
+  assert.equal((await restore(id, 'RESTAURAR')).location, '/admin/system?restored=1');
+  assert.ok(app.db.cafeBySlug(added));
+});
+
+test('a request from the site stays on the home screen until the record is touched', async () => {
+  const admin = await app.admin();
+  const month = 30 * 24 * 60 * 60 * 1000;
+  const quiet = app.db.createLead({ name: 'Asked Long Ago' }, Date.now() - 2 * month);
+  app.db.addNote(quiet.id, 'Pediu contato pelo site. Nome: Lou.', Date.now() - month);
+  const late = app.db.createLead({ name: 'Overdue And Asking', next_step: 'Levar folheto', next_date: '2020-01-01' });
+  app.db.addNote(late.id, 'Pediu contato pelo site. Nome: Kit.');
+  let home = (await admin('/admin')).body;
+  assert.match(home, /Asked Long Ago<\/b>: pediu contato pelo site/);
+  assert.match(home, /Levar folheto<\/a>\s*<span class="muted">atrasado desde [^<]* · pediu contato pelo site/);
+  await admin(`/admin/sales/${quiet.id}/note`, { form: { note: 'Liguei', status: 'visited' } });
+  home = (await admin('/admin')).body;
+  assert.doesNotMatch(home, /Asked Long Ago<\/b>: pediu contato/);
+});
+
+test('changing the PIN ends the trust in phones that used the old one', async () => {
+  const admin = await app.admin();
+  const slug = await createCafe(admin, { name: 'New Pin' });
+  const login = (session, pin) => session(`/s/${slug}/login`, { form: { pin } });
+  const shop = app.browser();
+  assert.equal((await login(shop, CAFE.pin)).status, 303);
+  await admin(`/admin/cafes/${slug}`, { json: { ...CAFE, name: 'New Pin', pin: '909090' } });
+  const stranger = app.browser();
+  for (let i = 0; i < 10; i += 1) await login(stranger, '000000');
+  assert.equal((await login(shop, '909090')).status, 429);
+});
+
+test('two posts on one day are both kept, and an undated sheet can use the numbers again', async () => {
+  const admin = await app.admin();
+  const sheet = async (text) => (await admin('/admin/posts/import', { form: { csv: `numero,data,formato,titulo\n${text}` } })).location;
+  assert.match(await sheet('41,2032-03-01,Reel,Same name\n42,2032-03-01,Story,Same name'), /imported=2/);
+  assert.match(await sheet('41,2032-03-01,Reel,Renamed in the sheet'), /imported=0&skipped=1/);
+  assert.match(await sheet('1,,Reel,Undated idea'), /imported=1/);
+  assert.match(await sheet('1,,Reel,Another idea'), /imported=1/);
+  assert.match(await sheet('1,,Reel,Another idea'), /imported=0&skipped=1/);
+});
+
+test('a stamp that became a saved reward cannot be undone, with welcome stamps too', async () => {
+  const admin = await app.admin();
+  const change = { name: 'Head Start', stampsNeeded: 5, welcomeStamps: 2, giftRepeats: true };
+  const slug = await createCafe(admin, change);
+  const call = await staffFor(slug);
+  const { token } = await newCard(slug);
+  await call('stamp', { card: token, amount: 2 });
+  const last = (await call('stamp', { card: token, amount: 1 })).json();
+  await admin(`/admin/cafes/${slug}`, { json: { ...CAFE, ...change, pin: '', stampsNeeded: 10 } });
+  assert.equal((await call('undo', { eventId: last.eventId })).status, 409);
 });

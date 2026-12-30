@@ -30,6 +30,20 @@ export function listBackups(folder) {
   }
 }
 
+// Every copy that can be brought back: those made just before a restore, then the daily ones.
+export function listCopies(folder) {
+  let names = [];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return [];
+  }
+  const before = names.map((name) => BEFORE_RESTORE.exec(name)).filter(Boolean)
+    .map(([file, made]) => ({ id: `antes-${made}`, file, made: Number(made) }))
+    .sort((a, b) => b.made - a.made);
+  return [...before, ...listBackups(folder).map((day) => ({ id: day, file: `loyalty-${day}.db`, day }))];
+}
+
 // Writes a copy under the given name. A half-written file never takes its place.
 export function saveCopy(db, folder, name) {
   mkdirSync(folder, { recursive: true });

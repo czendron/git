@@ -341,7 +341,10 @@ export function openDb(filename) {
         }
         const stamped = event.type === 'stamp';
         // These stamps have since become a saved reward, so there is nothing left to take back.
-        if (stamped && cardById(event.card_id).stamps < event.amount) return null;
+        if (stamped && (cardById(event.card_id).stamps < event.amount
+          || get('SELECT 1 FROM bonus_rewards WHERE card_id = ? AND earned_event_id > ?', event.card_id, event.id))) {
+          return null;
+        }
         run('UPDATE cards SET stamps = stamps + ?, total = total - ? WHERE id = ?',
           stamped ? -event.amount : event.amount - event.gift, stamped ? event.amount : 0, event.card_id);
         if (stamped) run('DELETE FROM bonus_rewards WHERE earned_event_id = ?', event.id);

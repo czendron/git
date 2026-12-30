@@ -6,10 +6,10 @@ import path from 'node:path';
 import express from 'express';
 import { COLOUR_PRESETS } from '../../public/shared.js';
 import { createLimiter, hashPin, readCookie, safeEqual } from '../auth.js';
-import { listBackups, saveCopy } from '../backup.js';
+import { listBackups, listCopies, saveCopy } from '../backup.js';
 import { leadRows, toCsv } from '../csv.js';
 import { addDays, addMonths, isDay } from '../dates.js';
-import { LEAD_STATUSES, nextPeriodStart, SITE_REQUEST } from '../sales.js';
+import { LEAD_STATUSES, nextPeriodStart, SITE_NEXT_STEP, SITE_REQUEST } from '../sales.js';
 import { parseCafeInput, parseLead, parsePayment } from '../validate.js';
 import { postTask } from './post-views.js';
 import { postRoutes } from './posts.js';
@@ -60,16 +60,18 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
     for (const lead of leads) counts[lead.status] += 1;
     const customers = leads.filter((lead) => lead.status === 'customer');
     const paying = customers.filter((lead) => lead.paid_until);
-    const followUps = leads.filter((lead) => lead.status !== 'not_now' && lead.next_date && lead.next_date <= now);
     // A request from the site only adds a note to a known café, so it shows here until something is done.
-    const listed = new Set(followUps.map((lead) => lead.id));
-    const requests = new Map(db.notesSince(Date.now() - 7 * DAY)
+    const requests = new Map(db.notesSince(0)
       .filter((note) => note.note.startsWith(SITE_REQUEST))
       .map((note) => [note.lead_id, note.created_at]));
+    const asked = (lead) => requests.get(lead.id) >= lead.updated_at;
+    const followUps = leads.filter((lead) => lead.status !== 'not_now' && lead.next_date && lead.next_date <= now)
+      .map((lead) => ({ ...lead, asked: asked(lead) && lead.next_step !== SITE_NEXT_STEP }));
+    const listed = new Set(followUps.map((lead) => lead.id));
     return res.send(views.dashboard({
       today: now,
       followUps,
-      requests: leads.filter((lead) => !listed.has(lead.id) && requests.get(lead.id) >= lead.updated_at),
+      requests: leads.filter((lead) => !listed.has(lead.id) && asked(lead)),
       // A trial with no end date would otherwise never come up.
       trialsEnding: leads.filter((lead) => lead.status === 'trial' && (!lead.trial_ends || lead.trial_ends <= addDays(now, 7))),
       overdue: customers.filter((lead) => (lead.paid_until ? lead.paid_until < now : !(lead.trial_ends >= now))),
@@ -354,30 +356,32 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
   app.get('/admin/system', (req, res) => res.send(views.system({
     checks: setupChecks(),
     backups: backupDir ? listBackups(backupDir) : [],
+    copies: backupDir ? listCopies(backupDir) : [],
     siteUrl: baseUrl(req),
     restored: req.query.restored === '1',
     failed: req.query.restore === 'failed',
     visitorIp: req.ip,
   })));
 
-  app.get('/admin/system/backups/:day', (req, res, next) => {
-    const { day } = req.params;
-    if (!backupDir || !listBackups(backupDir).includes(day)) return res.status(404).send(views.missing());
-    return res.download(path.join(backupDir, `loyalty-${day}.db`), `loyalty-backup-${day}.db`, { dotfiles: 'allow' },
+  // Only names from the list are ever turned into a path.
+  const copyFor = (id) => (backupDir ? listCopies(backupDir).find((copy) => copy.id === id) : undefined);
+
+  app.get('/admin/system/backups/:id', (req, res, next) => {
+    const found = copyFor(req.params.id);
+    if (!found) return res.status(404).send(views.missing());
+    return res.download(path.join(backupDir, found.file), `loyalty-backup-${found.id}.db`, { dotfiles: 'allow' },
       (error) => {
         if (error && !res.headersSent) next(error);
       });
   });
 
-  app.post('/admin/system/restore-daily', form, (req, res) => {
-    const day = String(req.body?.day ?? '');
+  app.post('/admin/system/restore-copy', form, (req, res) => {
+    const found = copyFor(String(req.body?.copy ?? ''));
     const failed = () => res.redirect(303, '/admin/system?restore=failed');
-    if (String(req.body?.confirm ?? '').trim() !== 'RESTAURAR' || !backupDir || !listBackups(backupDir).includes(day)) {
-      return failed();
-    }
+    if (String(req.body?.confirm ?? '').trim() !== 'RESTAURAR' || !found) return failed();
     try {
       saveCopy(db, backupDir, `before-restore-${Date.now()}.db`);
-      db.restore(path.join(backupDir, `loyalty-${day}.db`));
+      db.restore(path.join(backupDir, found.file));
     } catch (error) {
       console.error('Restore failed:', error.message);
       return failed();

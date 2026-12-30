@@ -7,7 +7,7 @@ import { COLOUR_PRESETS, statusText } from '../public/shared.js';
 import { adminRoutes } from './admin/routes.js';
 import { createLimiter, createSessions, createSigner, readCookie, verifyPin } from './auth.js';
 import { dayKeys } from './dates.js';
-import { SITE_REQUEST } from './sales.js';
+import { SITE_NEXT_STEP, SITE_REQUEST } from './sales.js';
 import { parseDetails, parseEnquiry } from './validate.js';
 import { createViews } from './views.js';
 
@@ -134,7 +134,7 @@ export function createApp({ config, db }) {
     const lead = db.leadByName(value.name) ?? db.createLead({
       name: value.name, contact: value.contact, email: value.email, phone: value.phone, area: value.area,
       priority: 'A', source: 'site', can_message: 1, status: 'interested',
-      next_step: 'Responder o pedido feito pelo site', next_date: today(),
+      next_step: SITE_NEXT_STEP, next_date: today(),
     });
     db.addNote(lead.id, details);
     return res.redirect(303, '/join/thanks');
@@ -271,7 +271,7 @@ export function createApp({ config, db }) {
     const deviceCookie = (cafe) => `${role}_phone_${cafe.id}`;
     const knownDevice = (req) => {
       const [id, proof] = (readCookie(req, deviceCookie(req.cafe)) || '').split('~');
-      return id && sessions.check(`${role}-phone:${req.cafe.id}:${id}`, proof) ? id : '';
+      return id && sessions.check(`${role}-phone:${subject(req.cafe)}:${id}`, proof) ? id : '';
     };
 
     app.post(`${path}/:slug/login`, form, (req, res) => {
@@ -288,7 +288,7 @@ export function createApp({ config, db }) {
       }
       perVisitor.reset(key);
       const device = known || randomBytes(9).toString('base64url');
-      res.cookie(deviceCookie(req.cafe), `${device}~${sessions.issue(`${role}-phone:${req.cafe.id}:${device}`, 400 * DAY)}`,
+      res.cookie(deviceCookie(req.cafe), `${device}~${sessions.issue(`${role}-phone:${subject(req.cafe)}:${device}`, 400 * DAY)}`,
         cookieOptions(req, 400 * DAY));
       res.cookie(cookie(req.cafe), sessions.issue(subject(req.cafe), ttl), cookieOptions(req, ttl));
       return res.redirect(303, `${path}/${req.cafe.slug}`);

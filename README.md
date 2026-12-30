@@ -24,7 +24,7 @@ O que o cliente e o café veem é em inglês australiano. A área do dono do neg
 - **Modo visita** (dentro de Vendas): cafés que faltam visitar, por bairro e na ordem da rua, com rota a pé no mapa; o resultado da conversa é anotado na hora, com um toque.
 - **Cafés:** cria o cartão, a placa de balcão e os acessos; mostra mês a mês e os dias mais movimentados; resumo pronto para mandar ao dono; apaga um cartão ou o café inteiro.
 - **Posts:** fila de conteúdo. Importa o calendário, guarda o vídeo ou as imagens, avisa o que falta, aprova, copia a legenda e abre o compartilhamento do celular para o Instagram. Monta as imagens de carrossel, story e foto no próprio celular, a partir do texto. Nada é publicado sozinho. O folheto para imprimir fica aqui também.
-- **Sistema:** o que falta configurar, baixar e restaurar cópia de segurança (inclusive as automáticas de cada dia).
+- **Sistema:** o que falta configurar, baixar e restaurar cópia de segurança (inclusive as que ficam no servidor).
 
 Pedidos feitos pelo site em `/join` entram direto na lista de vendas. Para um café que já está na lista, o pedido vira só uma anotação: ninguém de fora muda a situação de um café.
 
@@ -93,7 +93,7 @@ O disco exige o plano pago (Starter). Em outra hospedagem: Node 22, HTTPS, uma �
 
 ## Cópias de segurança
 
-O sistema faz uma cópia por dia (guarda 14) no próprio disco. Os vídeos e imagens dos posts não entram na cópia: guarde os originais. Uma cópia no mesmo disco não protege contra perder a hospedagem: baixe uma por semana em **Sistema → Baixar cópia** e guarde fora. Para voltar atrás: **Sistema → Cópias automáticas** (um dia) ou **Restaurar de um arquivo**.
+O sistema faz uma cópia por dia (guarda 14) no próprio disco. Os vídeos e imagens dos posts não entram na cópia: guarde os originais. Uma cópia no mesmo disco não protege contra perder a hospedagem: baixe uma por semana em **Sistema → Baixar cópia** e guarde fora. Para voltar atrás: **Sistema → Cópias no servidor** (um dia, ou o que havia antes da última restauração) ou **Restaurar de um arquivo**.
 
 A cópia tem dados de clientes. Não a coloque no git nem em pasta compartilhada.
 
