@@ -34,6 +34,8 @@ Precisa de uma hospedagem que rode Node.js, com HTTPS e **disco persistente**. O
 
 | Variável | Valor |
 |---|---|
+| `BRAND_NAME` | nome do serviço no site (provisório: `Stamp Card`) |
+| `CONTACT_URL` | destino do botão "Get it for your café", como `mailto:…` ou `tel:…`. Sem ele, o botão não aparece |
 | `NODE_ENV` | `production` |
 | `ADMIN_PASSWORD` | senha forte |
 | `SESSION_SECRET` | texto aleatório longo (ver `.env.example`) |
@@ -44,6 +46,10 @@ Precisa de uma hospedagem que rode Node.js, com HTTPS e **disco persistente**. O
 - Escolha o domínio definitivo **antes de imprimir placas**: o QR guarda o endereço.
 - Rode uma única instância.
 - Para backup, pare o servidor e copie a pasta de dados inteira.
+
+## Visual
+
+A home tem um cartão que o dono do café pode testar no próprio celular. No cadastro há seis combinações de cores prontas e a opção de usar as cores do café. As fontes (Gabarito, Hanken Grotesk e Courier Prime, licença OFL) são servidas pelo próprio site.
 
 ## Ainda não tem
 

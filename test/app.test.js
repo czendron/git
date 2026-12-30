@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { createViews } from '../src/views.js';
 import { openDb } from '../src/db.js';
 
 const PNG_1X1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -223,4 +225,13 @@ test('"returning" counts visits on different days in Queensland time', () => {
   assert.equal(stats.today, 1);
   assert.equal(stats.stamps, 4);
   store.close();
+});
+
+test('the contact button only appears with a safe link', () => {
+  assert.equal(loadConfig({ CONTACT_URL: 'javascript:alert(1)' }).contactUrl, '');
+  assert.equal(loadConfig({ CONTACT_URL: 'tel:+61400000000' }).contactUrl, 'tel:+61400000000');
+  assert.doesNotMatch(createViews({}).home(), /Get it for your café/);
+  const page = createViews({ brandName: 'Test Brand', contactUrl: 'mailto:hello@example.com' }).home();
+  assert.match(page, /href="mailto:hello@example.com">Get it for your café/);
+  assert.match(page, /Test Brand/);
 });

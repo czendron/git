@@ -4,7 +4,11 @@ export function loadConfig(env = process.env) {
   if (env.NODE_ENV === 'production' && !(env.ADMIN_PASSWORD && env.SESSION_SECRET && env.BASE_URL)) {
     throw new Error('In production, set ADMIN_PASSWORD, SESSION_SECRET and BASE_URL.');
   }
+  // Only link types that open mail, phone or a web page.
+  const contact = (env.CONTACT_URL || '').trim();
   return {
+    brandName: (env.BRAND_NAME || '').trim() || 'Stamp Card',
+    contactUrl: /^(mailto:|tel:|sms:|https:\/\/)/i.test(contact) ? contact : '',
     port: Number(env.PORT) || 3000,
     baseUrl: (env.BASE_URL || '').replace(/\/+$/, ''),
     dataDir: env.DATA_DIR || 'data',

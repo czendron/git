@@ -6,7 +6,7 @@ import QRCode from 'qrcode';
 import { createLimiter, createSessions, hashPin, readCookie, safeEqual, verifyPin } from './auth.js';
 import { statusText } from '../public/shared.js';
 import { parseCafeInput } from './validate.js';
-import * as views from './views.js';
+import { createViews } from './views.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
 const JSQR_FILE = createRequire(import.meta.url).resolve('jsqr/dist/jsQR.js');
@@ -19,6 +19,7 @@ const qr = (content) => QRCode.toString(content, { type: 'svg', margin: 1 });
 
 export function createApp({ config, db }) {
   const app = express();
+  const views = createViews(config);
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', 1);
 

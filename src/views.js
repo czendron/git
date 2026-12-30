@@ -1,245 +1,434 @@
-import { statusText, tagline, themeVars } from '../public/shared.js';
+import { COLOUR_PRESETS, statusText, tagline, themeVars } from '../public/shared.js';
 import { html, raw } from './html.js';
+import * as icons from './icons.js';
 
-function page({ title, body, scripts = [], wide = false }) {
-  return String(html`<!doctype html>
+const TILTS = [-9, 7, -4, 11, -6, 3, -11, 8, -2, 9, -7, 5];
+const MAX_STAMPS = 12;
+const REWARD_IDEAS = ['a free coffee', 'a free pastry', 'a free drink'];
+
+const DEMO_CAFE = {
+  name: 'Your Café', reward: 'a free coffee', stamps_needed: 8,
+  bg_color: '#ffffff', accent_color: '#2a3fd6', has_logo: false,
+};
+
+const icon = (name) => raw(icons[name]);
+const hiddenIf = (condition) => (condition ? raw(' hidden') : '');
+
+function stampGrid(needed, stamps, { allSlots = false } = {}) {
+  // The admin preview renders every slot, so it only has to show or hide them.
+  const slots = Array.from({ length: allSlots ? MAX_STAMPS : needed }, (_, i) => html`
+    <li class="slot${i < stamps ? ' on' : ''}" style="--tilt:${TILTS[i % TILTS.length]}deg"${hiddenIf(i >= needed)}><span class="n">${i + 1}</span>${raw(icons.stamp(i))}</li>`);
+  return html`<ol class="stamps" aria-label="${Math.min(stamps, needed)} of ${needed} stamps">
+    ${slots}
+    <li class="slot reward${stamps >= needed ? ' ready' : ''}">${icon('gift')}</li>
+  </ol>`;
+}
+
+function badge(cafe, { placeholder = false } = {}) {
+  if (placeholder) return html`<span class="badge placeholder">Your logo</span>`;
+  const src = cafe.has_logo ? `/logo/${cafe.slug}?v=${cafe.updated_at}` : '';
+  const initial = Array.from(cafe.name.trim() || 'C')[0].toUpperCase();
+  return html`<span class="badge${src ? '' : ' monogram'}">
+    ${src ? html`<img class="logo" alt="" src="${src}">` : html`<img class="logo" alt="" hidden>`}
+    <span class="initial" aria-hidden="true"${hiddenIf(src)}>${initial}</span>
+  </span>`;
+}
+
+function loyaltyCard(cafe, stamps, { heading = 'h2', forStaff = false, allSlots = false, placeholderLogo = false } = {}) {
+  const tag = raw(heading);
+  return html`<section class="card" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}"
+    data-needed="${cafe.stamps_needed}" data-reward="${cafe.reward}">
+  <header class="card-head">
+    ${badge(cafe, { placeholder: placeholderLogo })}
+    <div>
+      <${tag} class="card-name">${cafe.name || 'Your café'}</${tag}>
+      <p class="card-tagline">${tagline(cafe.stamps_needed, cafe.reward)}</p>
+    </div>
+  </header>
+  ${stampGrid(cafe.stamps_needed, stamps, { allSlots })}
+  <p class="card-status" role="status">${statusText(cafe.stamps_needed, cafe.reward, stamps, { forStaff })}</p>
+</section>`;
+}
+
+const statList = (stats) => html`<dl class="stats">
+  <div><dt>Stamps today</dt><dd data-stat="today">${stats.today}</dd></div>
+  <div><dt>Cards</dt><dd data-stat="cards">${stats.cards}</dd></div>
+  <div><dt>Rewards given</dt><dd data-stat="rewards">${stats.rewards}</dd></div>
+  <div><dt>Came back another day</dt><dd data-stat="returning">${stats.returning}</dd></div>
+</dl>`;
+
+const copyRow = (url) => html`<div class="copy-row">
+  <a href="${url}">${url}</a>
+  <button type="button" class="btn btn-line btn-small" data-copy="${url}">Copy link</button>
+</div>`;
+
+function cafeForm(cafe, newPin) {
+  const values = cafe ?? {
+    name: '', reward: REWARD_IDEAS[0], stamps_needed: 8, has_logo: false,
+    bg_color: COLOUR_PRESETS[0].bg, accent_color: COLOUR_PRESETS[0].accent,
+  };
+  return html`<div class="builder">
+<div class="preview" id="preview">
+  <p class="hint">Preview</p>
+  ${loyaltyCard(values, 3, { allSlots: true })}
+</div>
+<form id="cafe-form" class="panel stack" data-action="${cafe ? `/admin/cafes/${cafe.slug}` : '/admin/cafes'}">
+  <label>Café name <input name="name" required maxlength="50" autocomplete="off" value="${values.name}"></label>
+  <fieldset>
+    <legend>Reward</legend>
+    <input name="reward" aria-label="Reward" required maxlength="60" value="${values.reward}">
+    <div class="chips">${REWARD_IDEAS.map((idea) => html`<button type="button" class="chip" data-reward="${idea}">${idea}</button>`)}</div>
+  </fieldset>
+  <fieldset>
+    <legend>Stamps needed</legend>
+    <div class="stepper">
+      <button type="button" class="btn btn-line" data-step="-1" aria-label="One stamp fewer">−</button>
+      <input name="stampsNeeded" aria-label="Stamps needed" type="number" inputmode="numeric" min="3" max="12" required value="${values.stamps_needed}">
+      <button type="button" class="btn btn-line" data-step="1" aria-label="One stamp more">+</button>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Colours</legend>
+    <div class="swatches">${COLOUR_PRESETS.map((preset) => html`
+      <button type="button" class="swatch" data-bg="${preset.bg}" data-accent="${preset.accent}"
+        aria-pressed="${String(preset.bg === values.bg_color && preset.accent === values.accent_color)}"
+        style="--card-bg:${preset.bg};--accent:${preset.accent}"><span></span>${preset.name}</button>`)}
+    </div>
+    <details class="custom-colours">
+      <summary>Match the café's own colours</summary>
+      <div class="row">
+        <label class="grow">Card <input name="bgColor" type="color" value="${values.bg_color}"></label>
+        <label class="grow">Stamps <input name="accentColor" type="color" value="${values.accent_color}"></label>
+      </div>
+    </details>
+  </fieldset>
+  <fieldset>
+    <legend>Logo <span class="hint">optional</span></legend>
+    <label class="upload">${icon('upload')}<span id="logo-name">${values.has_logo ? 'Change logo' : 'Upload a PNG or JPG'}</span>
+      <input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+  </fieldset>
+  <label>Staff PIN
+    <input name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}" value="${newPin}"
+      placeholder="${cafe ? 'Leave blank to keep it' : ''}"${cafe ? '' : raw(' required')}>
+    <span class="hint">4 to 8 digits. Staff type it once on the shop phone.</span>
+  </label>
+  <p id="form-error" class="toast error" role="alert" hidden></p>
+  <button type="submit" class="btn btn-primary btn-big block">${cafe ? 'Save changes' : 'Create café'}</button>
+</form>
+</div>`;
+}
+
+export function createViews({ brandName = 'Stamp Card', contactUrl = '' } = {}) {
+  function page({ title, body, kind, scripts = [], themeColor, description }) {
+    return String(html`<!doctype html>
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+${description && html`<meta name="description" content="${description}">`}
+${themeColor && html`<meta name="theme-color" content="${themeColor}">`}
 <title>${title}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/gabarito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-${scripts.map((src) => (src.endsWith('jsQR.js')
+${scripts.map((src) => (src.startsWith('/vendor/')
     ? html`<script src="${src}" defer></script>`
     : html`<script src="${src}" type="module"></script>`))}
 </head>
-<body>
-<main class="${wide ? 'wide' : ''}">${body}</main>
+<body class="${kind}">
+${body}
 </body>
 </html>`);
-}
+  }
 
-function loyaltyCard(cafe, stamps, { forStaff = false } = {}) {
-  const logo = cafe.has_logo ? `/logo/${cafe.slug}?v=${cafe.updated_at}` : '';
-  return html`<section class="loyalty-card" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}">
-  <header>
-    ${logo ? html`<img class="logo" alt="" src="${logo}">` : html`<img class="logo" alt="" hidden>`}
+  const brand = (href) => html`<a class="brand" href="${href}">${raw(icons.stamp(0))}<span>${brandName}</span></a>`;
+  const contact = (className) => contactUrl && html`<a class="${className}" href="${contactUrl}">Get it for your café</a>`;
+  const adminTop = () => html`<header class="top">
+    ${brand('/admin')}
+    <form method="post" action="/admin/logout"><button class="link">Log out</button></form>
+  </header>`;
+
+  return {
+    home: () => page({
+      kind: 'home',
+      title: `${brandName}: digital stamp cards for Noosa cafés`,
+      description: 'Digital stamp cards for cafés in Noosa. Customers scan a sign on the counter. No app to download.',
+      scripts: ['/home.js'],
+      body: html`
+<div class="hero">
+  <header class="top">${brand('/')}${contact('btn btn-sun btn-small')}</header>
+  <div class="hero-grid">
     <div>
-      <h2 class="card-name">${cafe.name || 'Your café'}</h2>
-      <p class="card-tagline">${tagline(cafe.stamps_needed, cafe.reward)}</p>
+      <h1>The coffee card that never gets lost</h1>
+      <p class="lede">Your customers scan a sign on the counter and the card opens on their phone. No app to download, no form to fill in.</p>
+      <div class="hero-actions">
+        ${contact('btn btn-sun')}
+        <a class="btn btn-ghost" href="#how">See how it works</a>
+      </div>
     </div>
-  </header>
-  <ol class="stamps">${Array.from({ length: cafe.stamps_needed }, (_, i) => html`<li class="${i < stamps ? 'on' : ''}"></li>`)}</ol>
-  <p class="card-status" role="status">${statusText(cafe.stamps_needed, cafe.reward, stamps, { forStaff })}</p>
-</section>`;
-}
+    <div class="demo" id="demo">
+      ${loyaltyCard(DEMO_CAFE, 3, { placeholderLogo: true })}
+      <button class="btn btn-sun btn-big block" id="demo-stamp" type="button">Add a stamp</button>
+      <p class="demo-hint">Have a go. This is what your customer sees.</p>
+    </div>
+  </div>
+</div>
+<main>
+  <section class="band" id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>
+        <div class="art" aria-hidden="true"><span class="mini-sign">${icon('miniQr')}Scan me</span></div>
+        <b class="step-num">1</b>
+        <h3>A sign goes on your counter</h3>
+        <p>It carries your logo, your colours and your own QR code.</p>
+      </li>
+      <li>
+        <div class="art" aria-hidden="true"><span class="mini-phone">${Array.from({ length: 9 }, (_, i) => html`<i class="${i < 4 ? 'on' : ''}"></i>`)}</span></div>
+        <b class="step-num">2</b>
+        <h3>Customers scan it once</h3>
+        <p>Their card opens in the phone's browser and stays there for next time.</p>
+      </li>
+      <li>
+        <div class="art" aria-hidden="true"><span class="mini-staff"><b>+1 stamp</b><i>+2</i><i>+3</i></span></div>
+        <b class="step-num">3</b>
+        <h3>Your team taps to stamp</h3>
+        <p>Scan the customer's card, tap +1. Any phone or tablet with a camera works.</p>
+      </li>
+    </ol>
+  </section>
+  <section class="band">
+    <h2>What changes from paper</h2>
+    <table class="compare">
+      <thead><tr><th scope="col">Paper card</th><th scope="col">${brandName}</th></tr></thead>
+      <tbody>
+        <tr><td>Gets left at home</td><td>Sits on the phone they already carry</td></tr>
+        <tr><td>You can't tell who comes back</td><td>You see cards, stamps, rewards and repeat visits</td></tr>
+        <tr><td>A new offer means new cards</td><td>Change the reward once and every card updates</td></tr>
+        <tr><td>Anyone with a pen can add a tick</td><td>Only your team can stamp, using a PIN</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="band">
+    <div class="panel setup">
+      <h2>We set it up at your counter</h2>
+      <div class="stack">
+        <ul class="ticks">
+          <li>${icon('check')}Your logo and colours on the card</li>
+          <li>${icon('check')}A sign with your QR code, ready for the counter</li>
+          <li>${icon('check')}A quick walk-through with your team</li>
+        </ul>
+        ${contact('btn btn-primary')}
+      </div>
+    </div>
+  </section>
+  <section class="band faq">
+    <h2>Common questions</h2>
+    <details><summary>Do customers need to download an app?</summary>
+      <p>No. The card opens in the browser on their phone.</p></details>
+    <details><summary>What does my team need?</summary>
+      <p>A phone or tablet with a camera and internet. If the camera won't read a card, they type its six-character code.</p></details>
+    <details><summary>What if a customer changes phones?</summary>
+      <p>They start a new card on the new phone, and your team can add the stamps they had.</p></details>
+    <details><summary>What do you keep about my customers?</summary>
+      <p>A random code, the number of stamps and the dates. No names, emails or phone numbers.</p></details>
+  </section>
+</main>
+<footer class="site-foot"><span>${brandName} · Noosa, Queensland</span><span>Cards hold no names, emails or phone numbers.</span></footer>`,
+    }),
 
-export const home = () => page({
-  title: 'Digital stamp cards for local cafés',
-  body: html`
-<h1 class="hero">Stamp cards that live on your phone</h1>
-<p>Digital loyalty cards for local cafés. No app to download, no paper card to lose.</p>
-<ol class="panel steps">
-  <li>Your customer scans the sign on the counter.</li>
-  <li>Their stamp card opens on their phone, in your colours.</li>
-  <li>Your team scans it to add a stamp.</li>
-</ol>`,
-});
+    message: (title, text) => page({
+      kind: 'tool',
+      title,
+      body: html`<main><section class="panel stack"><h1>${title}</h1><p>${text}</p></section></main>`,
+    }),
 
-export const message = (title, text) => page({
-  title,
-  body: html`<section class="panel"><h1>${title}</h1><p>${text}</p></section>`,
-});
-
-export const cafeLanding = (cafe) => page({
-  title: `${cafe.name} stamp card`,
-  body: html`
-${loyaltyCard(cafe, 0)}
-<form method="post" action="/c/${cafe.slug}/cards">
-  <button class="btn block">Get my stamp card</button>
+    cafeLanding: (cafe) => page({
+      kind: 'customer',
+      title: `${cafe.name} stamp card`,
+      themeColor: cafe.bg_color,
+      scripts: ['/landing.js'],
+      body: html`<main>
+${loyaltyCard(cafe, 0, { heading: 'h1' })}
+<form class="get" method="post" action="/c/${cafe.slug}/cards">
+  <button class="btn btn-ink btn-big block">Get my stamp card</button>
 </form>
-<p class="muted center">No app and no sign-up. We don't ask for your name, email or phone.
-A cookie remembers your card on this phone.</p>`,
-});
+<p class="fine">No app and no sign-up. We don't ask for your name, email or phone.
+A cookie remembers your card on this phone.</p>
+</main>`,
+    }),
 
-export const cardPage = (cafe, card, qrSvg) => page({
-  title: `${cafe.name} stamp card`,
-  scripts: ['/card.js'],
-  body: html`
-<div id="live-card" data-token="${card.token}" data-stamps="${card.stamps}">${loyaltyCard(cafe, card.stamps)}</div>
-<section class="panel qr">
-  ${raw(qrSvg)}
-  <p class="code">${card.code}</p>
-  <p class="muted">Show this to staff to collect stamps</p>
-</section>
-<p class="muted center">To come back, scan the sign on the counter again with this phone.</p>`,
-});
+    cardPage: (cafe, card, qrSvg) => page({
+      kind: 'customer',
+      title: `${cafe.name} stamp card`,
+      themeColor: cafe.bg_color,
+      scripts: ['/card.js'],
+      body: html`<main>
+<div class="ticket" id="live-card" data-token="${card.token}" data-stamps="${card.stamps}">
+  ${loyaltyCard(cafe, card.stamps, { heading: 'h1' })}
+  <section class="stub">
+    ${raw(qrSvg)}
+    <p class="code">${card.code}</p>
+    <p class="muted">Show this to staff to get a stamp</p>
+  </section>
+</div>
+<p class="fine">To find your card again, scan the sign on the counter with this phone.</p>
+</main>`,
+    }),
 
-export const staffLogin = (cafe, error) => page({
-  title: `${cafe.name}: staff login`,
-  body: html`
+    staffLogin: (cafe, error) => page({
+      kind: 'tool',
+      title: `${cafe.name}: staff login`,
+      body: html`<main>
 <form class="panel stack" method="post" action="/s/${cafe.slug}/login">
-  <h1>${cafe.name}</h1>
+  <div><h1>${cafe.name}</h1><p class="muted">Staff login</p></div>
   <label>Staff PIN
-    <input name="pin" type="password" inputmode="numeric" autocomplete="off" required>
+    <input class="code-input" name="pin" type="password" inputmode="numeric" autocomplete="off" required>
   </label>
-  ${error && html`<p class="error" role="alert">${error}</p>`}
-  <button class="btn block">Log in</button>
-</form>`,
-});
+  ${error && html`<p class="toast error" role="alert">${error}</p>`}
+  <button class="btn btn-primary btn-big block">Log in</button>
+</form>
+</main>`,
+    }),
 
-const statList = (stats) => html`<ul class="stats">
-  <li><b data-stat="today">${stats.today}</b>stamps today</li>
-  <li><b data-stat="cards">${stats.cards}</b>cards</li>
-  <li><b data-stat="rewards">${stats.rewards}</b>rewards given</li>
-  <li><b data-stat="returning">${stats.returning}</b>came back another day</li>
-</ul>`;
-
-export const staffPage = (cafe, stats) => page({
-  title: `${cafe.name}: stamping`,
-  scripts: ['/vendor/jsQR.js', '/staff.js'],
-  body: html`
-<div id="staff" data-slug="${cafe.slug}" data-needed="${cafe.stamps_needed}">
-  <header class="bar">
-    <h1>${cafe.name}</h1>
+    staffPage: (cafe, stats) => page({
+      kind: 'tool',
+      title: `${cafe.name}: stamping`,
+      scripts: ['/vendor/jsQR.js', '/staff.js'],
+      body: html`<main id="staff" data-slug="${cafe.slug}">
+  <header class="top">
+    <h1 class="shop-name">${cafe.name}</h1>
     <form method="post" action="/s/${cafe.slug}/logout"><button class="link">Log out</button></form>
   </header>
-  ${statList(stats)}
-  <p id="message" class="notice" role="status" hidden></p>
-  <section id="scan" class="panel stack">
-    <video id="video" playsinline muted hidden></video>
-    <button class="btn block" id="start" type="button">Scan a card</button>
+  <div id="message" class="toast" role="status" hidden>
+    <span id="message-text"></span>
+    <button id="undo" type="button" hidden>Undo</button>
+  </div>
+  <section id="scan" class="stack">
+    <div class="camera" id="camera" hidden><video id="video" playsinline muted></video><span class="frame"></span></div>
+    <button class="btn btn-primary btn-scan block" id="start" type="button">${icon('scan')}Scan a card</button>
+    <button class="btn btn-line block" id="cancel" type="button" hidden>Stop camera</button>
     <form id="manual" class="stack">
       <label for="code">Or type the card code</label>
       <div class="row">
-        <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button class="btn secondary">Find</button>
+        <input id="code" class="code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="btn btn-line">Find</button>
       </div>
     </form>
   </section>
   <section id="result" class="stack" hidden>
     <p class="muted">Card <b id="card-code"></b></p>
     ${loyaltyCard(cafe, 0, { forStaff: true })}
+    <button class="btn btn-sun btn-big block" id="redeem" type="button" hidden>Redeem reward</button>
+    <button class="btn btn-primary btn-big block" type="button" data-add="1">+1 stamp</button>
     <div class="row">
-      <button class="btn grow" type="button" data-add="1">+1 stamp</button>
-      <button class="btn" type="button" data-add="2">+2</button>
-      <button class="btn" type="button" data-add="3">+3</button>
+      <button class="btn btn-line grow" type="button" data-add="2">+2 stamps</button>
+      <button class="btn btn-line grow" type="button" data-add="3">+3 stamps</button>
     </div>
-    <button class="btn block reward" id="redeem" type="button" hidden>Redeem reward</button>
-    <button class="btn secondary block" id="undo" type="button" hidden>Undo last action</button>
-    <button class="btn secondary block" id="next" type="button">Next customer</button>
+    <button class="btn btn-ink block" id="next" type="button">Scan next card</button>
   </section>
-</div>`,
-});
+  <section class="today">${statList(stats)}</section>
+</main>`,
+    }),
 
-export const adminLogin = (error) => page({
-  title: 'Admin login',
-  body: html`
+    adminLogin: (error) => page({
+      kind: 'tool',
+      title: 'Admin login',
+      body: html`<main>
+<header class="top">${brand('/')}</header>
 <form class="panel stack" method="post" action="/admin/login">
   <h1>Admin</h1>
   <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-  ${error && html`<p class="error" role="alert">${error}</p>`}
-  <button class="btn block">Log in</button>
-</form>`,
-});
-
-export const adminList = (cafes) => page({
-  title: 'Your cafés',
-  wide: true,
-  body: html`
-<header class="bar">
-  <h1>Your cafés</h1>
-  <form method="post" action="/admin/logout"><button class="link">Log out</button></form>
-</header>
-<p><a class="btn" href="/admin/new">Add a café</a></p>
-${cafes.length === 0 && html`<p class="muted">No cafés yet.</p>`}
-${cafes.map(({ cafe, stats }) => html`
-<a class="panel cafe-row" href="/admin/cafes/${cafe.slug}">
-  <strong>${cafe.name}</strong>
-  <span class="muted">${stats.cards} cards · ${stats.stamps} stamps · ${stats.rewards} rewards</span>
-</a>`)}`,
-});
-
-function cafeForm(cafe, newPin) {
-  const values = cafe ?? {
-    name: '', reward: 'a free coffee', stamps_needed: 8, bg_color: '#2f4a3c', accent_color: '#f2c14e',
-  };
-  return html`<div class="columns">
-<form id="cafe-form" class="panel stack" data-action="${cafe ? `/admin/cafes/${cafe.slug}` : '/admin/cafes'}">
-  <label>Café name <input name="name" required maxlength="50" value="${values.name}"></label>
-  <label>Reward <input name="reward" required maxlength="60" value="${values.reward}"></label>
-  <label>Stamps needed <input name="stampsNeeded" type="number" min="3" max="12" required value="${values.stamps_needed}"></label>
-  <div class="row">
-    <label class="grow">Card colour <input name="bgColor" type="color" value="${values.bg_color}"></label>
-    <label class="grow">Stamp colour <input name="accentColor" type="color" value="${values.accent_color}"></label>
-  </div>
-  <label>Logo (PNG or JPG) <input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
-  <label>Staff PIN (4 to 8 digits)
-    <input name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}"
-      value="${newPin}" placeholder="${cafe ? 'Leave blank to keep the current one' : ''}" ${raw(cafe ? '' : 'required')}>
-  </label>
-  <p id="form-error" class="error" role="alert" hidden></p>
-  <button class="btn block">${cafe ? 'Save changes' : 'Create café'}</button>
+  ${error && html`<p class="toast error" role="alert">${error}</p>`}
+  <button class="btn btn-primary btn-big block">Log in</button>
 </form>
-<div id="preview">
-  <p class="muted">Preview</p>
-  ${loyaltyCard(values, 3)}
-</div>
-</div>`;
-}
+</main>`,
+    }),
 
-export const adminNew = (newPin) => page({
-  title: 'Add a café',
-  wide: true,
-  scripts: ['/admin.js'],
-  body: html`
-<p><a href="/admin">← All cafés</a></p>
+    adminList: (cafes) => page({
+      kind: 'tool',
+      title: 'Your cafés',
+      body: html`<main>
+${adminTop()}
+<div class="page-head">
+  <h1>Your cafés</h1>
+  <a class="btn btn-primary" href="/admin/new">Add a café</a>
+</div>
+${cafes.length === 0 && html`<p class="panel">No cafés yet. Add the first one, then print its counter sign.</p>`}
+<ul class="cafes">${cafes.map(({ cafe, stats }) => html`
+  <li><a class="cafe-row" href="/admin/cafes/${cafe.slug}">
+    <span class="thumb" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}">${badge(cafe)}</span>
+    <span><strong>${cafe.name}</strong><span class="muted">${stats.cards} cards · ${stats.stamps} stamps · ${stats.rewards} rewards</span></span>
+    ${icon('chevron')}
+  </a></li>`)}
+</ul>
+</main>`,
+    }),
+
+    adminNew: (newPin) => page({
+      kind: 'tool wide',
+      title: 'Add a café',
+      scripts: ['/admin.js'],
+      body: html`<main>
+${adminTop()}
+<a class="back" href="/admin">${icon('back')}All cafés</a>
 <h1>Add a café</h1>
-${cafeForm(null, newPin)}`,
-});
+${cafeForm(null, newPin)}
+</main>`,
+    }),
 
-export const adminCafe = ({ cafe, stats, customerUrl, staffUrl, qrSvg }) => page({
-  title: cafe.name,
-  wide: true,
-  scripts: ['/admin.js'],
-  body: html`
-<p><a href="/admin">← All cafés</a></p>
+    adminCafe: ({ cafe, stats, customerUrl, staffUrl, qrSvg }) => page({
+      kind: 'tool wide',
+      title: cafe.name,
+      scripts: ['/admin.js'],
+      body: html`<main>
+${adminTop()}
+<a class="back" href="/admin">${icon('back')}All cafés</a>
 <h1>${cafe.name}</h1>
-<p id="pin-note" class="notice" data-slug="${cafe.slug}" hidden></p>
+<p id="pin-note" class="toast" data-slug="${cafe.slug}" hidden></p>
 ${statList(stats)}
-<div class="columns">
-  <section class="panel stack">
-    <h2>For customers</h2>
-    <div class="qr">${raw(qrSvg)}</div>
-    <a href="${customerUrl}">${customerUrl}</a>
-    <a class="btn block" href="/admin/cafes/${cafe.slug}/poster">Counter sign to print</a>
-  </section>
-  <section class="panel stack">
-    <h2>For staff</h2>
-    <p>Open this on the shop's phone or tablet and log in with the staff PIN.</p>
-    <a href="${staffUrl}">${staffUrl}</a>
-  </section>
-</div>
-<h2>Edit card</h2>
-${cafeForm(cafe, '')}`,
-});
+<ol class="todo">
+  <li class="panel stack">
+    <h2><b class="step-num">1</b>Put the sign on the counter</h2>
+    <p>Customers scan it to get their card. They can also scan this one from your screen.</p>
+    <div class="qr-small">${raw(qrSvg)}</div>
+    <a class="btn btn-primary" href="/admin/cafes/${cafe.slug}/poster">Open the counter sign</a>
+    ${copyRow(customerUrl)}
+  </li>
+  <li class="panel stack">
+    <h2><b class="step-num">2</b>Set up the shop phone</h2>
+    <p>Open this link on it and log in with the staff PIN. Then save it to the home screen.</p>
+    ${copyRow(staffUrl)}
+  </li>
+</ol>
+<details class="edit">
+  <summary>Edit the card</summary>
+  ${cafeForm(cafe, '')}
+</details>
+</main>`,
+    }),
 
-export const poster = (cafe, qrSvg, { localOnly }) => page({
-  title: `Counter sign: ${cafe.name}`,
-  scripts: ['/admin.js'],
-  body: html`
-${localOnly && html`<p class="notice error no-print" role="alert">Don't print yet: this QR code points to your own computer
+    poster: (cafe, qrSvg, { localOnly }) => page({
+      kind: 'poster tool',
+      title: `Counter sign: ${cafe.name}`,
+      scripts: ['/admin.js'],
+      body: html`<main>
+${localOnly && html`<p class="toast error no-print" role="alert">Don't print yet: this QR code points to your own computer
 and won't work on a customer's phone. Set BASE_URL first.</p>`}
-<section class="poster loyalty-card" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}">
-  ${cafe.has_logo && html`<img class="logo" alt="" src="/logo/${cafe.slug}?v=${cafe.updated_at}">`}
+<section class="sheet" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}">
+  ${badge(cafe)}
   <h1>${cafe.name}</h1>
-  <p class="poster-lead">Scan for your stamp card</p>
-  <div class="poster-qr">${raw(qrSvg)}</div>
-  <p class="poster-offer">${tagline(cafe.stamps_needed, cafe.reward)}</p>
-  <p>No app needed. Just your phone camera.</p>
+  <p class="sheet-lead">Scan for your stamp card</p>
+  <div class="qr-box">${raw(qrSvg)}</div>
+  ${stampGrid(cafe.stamps_needed, 0)}
+  <p class="sheet-offer">${tagline(cafe.stamps_needed, cafe.reward)}</p>
+  <p class="sheet-small">Point your phone camera at the code. No app needed.</p>
 </section>
-<button class="btn block no-print" type="button" data-print>Print</button>
-<p class="center no-print"><a href="/admin/cafes/${cafe.slug}">← Back</a></p>`,
-});
+<button class="btn btn-primary btn-big block no-print" type="button" data-print>Print</button>
+<a class="back no-print" href="/admin/cafes/${cafe.slug}">${icon('back')}Back to ${cafe.name}</a>
+</main>`,
+    }),
+  };
+}

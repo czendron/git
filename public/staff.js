@@ -1,8 +1,12 @@
+import { setStamps } from './card-ui.js';
+
 const staff = document.getElementById('staff');
 const { slug } = staff.dataset;
 const $ = (id) => document.getElementById(id);
 const video = $('video');
 const result = $('result');
+const cardElement = result.querySelector('.card');
+const codeInput = $('code');
 const canvas = document.createElement('canvas');
 const context = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -11,10 +15,11 @@ let card = null;
 let lastEventId = null;
 let busy = false;
 
-function say(text, isError = false) {
+function say(text, { error = false, undo = false } = {}) {
   const message = $('message');
-  message.textContent = text;
-  message.classList.toggle('error', isError);
+  $('message-text').textContent = text;
+  $('undo').hidden = !undo;
+  message.classList.toggle('error', error);
   message.hidden = !text;
 }
 
@@ -31,13 +36,13 @@ async function api(action, body) {
 }
 
 function show(data) {
+  const sameCard = card?.token === data.card.token;
   card = data.card;
   lastEventId = data.eventId ?? null;
   $('card-code').textContent = card.code;
-  result.querySelectorAll('.stamps li').forEach((stamp, i) => stamp.classList.toggle('on', i < card.stamps));
-  result.querySelector('.card-status').textContent = card.status;
+  setStamps(cardElement, card.stamps, { animate: sameCard });
+  cardElement.querySelector('.card-status').textContent = card.status;
   $('redeem').hidden = !card.rewardReady;
-  $('undo').hidden = lastEventId === null;
   for (const [name, value] of Object.entries(data.stats)) {
     const target = staff.querySelector(`[data-stat="${name}"]`);
     if (target) target.textContent = value;
@@ -53,19 +58,25 @@ async function act(action, body, done) {
   say('');
   try {
     show(await api(action, body));
-    if (done) say(done);
+    if (done) say(done, { undo: lastEventId !== null });
+    window.scrollTo(0, 0);
   } catch (error) {
-    say(error.message, true);
+    say(error.message, { error: true });
   } finally {
     busy = false;
   }
 }
 
+function setCamera(on) {
+  $('camera').hidden = !on;
+  $('cancel').hidden = !on;
+  $('start').hidden = on;
+}
+
 function stopCamera() {
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
-  video.hidden = true;
-  $('start').hidden = false;
+  setCamera(false);
 }
 
 function scanFrame() {
@@ -79,6 +90,7 @@ function scanFrame() {
     const found = window.jsQR(image.data, image.width, image.height, { inversionAttempts: 'dontInvert' });
     if (found?.data) {
       stopCamera();
+      navigator.vibrate?.(60);
       act('lookup', { card: found.data });
       return;
     }
@@ -91,20 +103,32 @@ $('start').addEventListener('click', async () => {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     video.srcObject = stream;
-    video.hidden = false;
-    $('start').hidden = true;
+    setCamera(true);
     await video.play();
     requestAnimationFrame(scanFrame);
   } catch {
     stopCamera();
-    say("Can't use the camera. Allow camera access, or type the card code.", true);
+    say("Can't use the camera. Allow camera access, or type the card code.", { error: true });
   }
 });
 
+$('cancel').addEventListener('click', stopCamera);
+
+function findByCode() {
+  const code = codeInput.value.trim();
+  if (!code) return;
+  stopCamera();
+  act('lookup', { card: code });
+}
+
 $('manual').addEventListener('submit', (event) => {
   event.preventDefault();
-  stopCamera();
-  act('lookup', { card: $('code').value });
+  findByCode();
+});
+
+// A full code searches by itself, so there's one tap less.
+codeInput.addEventListener('input', () => {
+  if (codeInput.value.trim().length === 6) findByCode();
 });
 
 for (const button of result.querySelectorAll('[data-add]')) {
@@ -115,13 +139,18 @@ for (const button of result.querySelectorAll('[data-add]')) {
 }
 
 $('redeem').addEventListener('click', () => act('redeem', { card: card.token }, 'Reward redeemed'));
-$('undo').addEventListener('click', () => act('undo', { eventId: lastEventId }, 'Undone'));
+
+$('undo').addEventListener('click', async () => {
+  await act('undo', { eventId: lastEventId });
+  if (lastEventId === null) say('Undone');
+});
 
 $('next').addEventListener('click', () => {
   card = null;
   lastEventId = null;
   say('');
-  $('code').value = '';
+  codeInput.value = '';
   result.hidden = true;
   $('scan').hidden = false;
+  window.scrollTo(0, 0);
 });

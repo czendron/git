@@ -1,6 +1,18 @@
+import { setStamps } from './card-ui.js';
 import { statusText, tagline, themeVars } from './shared.js';
 
 document.querySelector('[data-print]')?.addEventListener('click', () => window.print());
+
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.textContent = 'Copied';
+    } catch {
+      button.textContent = 'Copy it by hand';
+    }
+  });
+}
 
 // The PIN is stored hashed, so it can only be shown right after it is set.
 const pinNote = document.getElementById('pin-note');
@@ -17,9 +29,10 @@ if (pinNote) {
 const form = document.getElementById('cafe-form');
 if (form) {
   const field = (name) => form.elements.namedItem(name);
-  const preview = document.querySelector('#preview .loyalty-card');
-  const logoImage = preview.querySelector('.logo');
+  const card = document.querySelector('#preview .card');
+  const badge = card.querySelector('.badge');
   const error = document.getElementById('form-error');
+  const swatches = [...form.querySelectorAll('.swatch')];
   let logo = '';
 
   const showError = (text) => {
@@ -29,17 +42,24 @@ if (form) {
 
   function updatePreview() {
     const needed = Math.min(12, Math.max(3, Math.round(Number(field('stampsNeeded').value)) || 8));
-    preview.style.cssText = themeVars(field('bgColor').value, field('accentColor').value, needed);
-    preview.querySelector('.card-name').textContent = field('name').value || 'Your café';
-    preview.querySelector('.card-tagline').textContent = tagline(needed, field('reward').value);
-    preview.querySelector('.card-status').textContent = statusText(needed, field('reward').value, 3);
-    preview.querySelector('.stamps').replaceChildren(
-      ...Array.from({ length: needed }, (_, i) => {
-        const stamp = document.createElement('li');
-        if (i < 3) stamp.className = 'on';
-        return stamp;
-      }),
-    );
+    const name = field('name').value.trim();
+    const reward = field('reward').value;
+    const bg = field('bgColor').value;
+    const accent = field('accentColor').value;
+
+    card.style.cssText = themeVars(bg, accent, needed);
+    card.dataset.needed = needed;
+    card.querySelector('.card-name').textContent = name || 'Your café';
+    card.querySelector('.card-tagline').textContent = tagline(needed, reward);
+    card.querySelector('.card-status').textContent = statusText(needed, reward, 3);
+    badge.querySelector('.initial').textContent = (Array.from(name)[0] || 'C').toUpperCase();
+    card.querySelectorAll('.slot:not(.reward)').forEach((slot, i) => {
+      slot.hidden = i >= needed;
+    });
+    setStamps(card, 3);
+    for (const swatch of swatches) {
+      swatch.setAttribute('aria-pressed', swatch.dataset.bg === bg && swatch.dataset.accent === accent);
+    }
   }
 
   // Shrinks the chosen image and converts it to PNG before upload.
@@ -55,6 +75,21 @@ if (form) {
 
   form.addEventListener('input', updatePreview);
 
+  form.addEventListener('click', (event) => {
+    const button = event.target.closest('button[type="button"]');
+    if (!button) return;
+    if (button.dataset.step) {
+      const input = field('stampsNeeded');
+      input.value = Math.min(12, Math.max(3, (Number(input.value) || 8) + Number(button.dataset.step)));
+    } else if (button.dataset.reward) {
+      field('reward').value = button.dataset.reward;
+    } else if (button.dataset.bg) {
+      field('bgColor').value = button.dataset.bg;
+      field('accentColor').value = button.dataset.accent;
+    }
+    updatePreview();
+  });
+
   field('logo').addEventListener('change', async () => {
     const [file] = field('logo').files;
     showError('');
@@ -65,15 +100,19 @@ if (form) {
       showError('That image could not be read. Use a PNG or JPG.');
     }
     if (logo) {
-      logoImage.src = logo;
-      logoImage.hidden = false;
+      const image = badge.querySelector('.logo');
+      image.src = logo;
+      image.hidden = false;
+      badge.querySelector('.initial').hidden = true;
+      badge.classList.remove('monogram');
+      document.getElementById('logo-name').textContent = file.name;
     }
   });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     showError('');
-    const button = form.querySelector('button');
+    const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     const pin = field('pin').value.trim();
     const body = { pin, logo };
