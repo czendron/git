@@ -92,12 +92,12 @@ export function createViews({
 <section class="wrap hero">
   <div>
     <h1>Turn coffees into regulars.</h1>
-    <p class="lede">${brandName} puts your stamp card on your customers’ phones. They scan once, your team taps to stamp, and you see how many come back.</p>
+    <p class="lede">${brandName} puts your stamp card on your customers’ phones. They scan your sign, your team taps to stamp, and you see how many come back.</p>
     <div class="hero-actions">
       ${contact('btn btn-primary btn-big')}
       <a class="textlink" href="#how">See how it works</a>
     </div>
-    <p class="hero-fine">No app to download. No new hardware.</p>
+    <p class="hero-fine">No app to download. No special hardware.</p>
   </div>
   <div class="visual" id="demo">
     ${icon('bigStamp')}
@@ -116,7 +116,7 @@ export function createViews({
   <h2>How it works</h2>
   <div class="features">
     <article class="feature feature-brand">
-      <h3>Customers scan once</h3>
+      <h3>Customers scan your sign</h3>
       <p>A sign on your counter opens their card in the phone’s browser.</p>
       <div class="shot" aria-hidden="true"><div class="mock-sign">
         <span class="mock-badge">YC</span><b>Your Café</b><p>Scan for your stamp card</p>${icon('miniQr')}
@@ -146,12 +146,12 @@ export function createViews({
   </div>
 </section>
 <section class="wrap section">
-  <h2>What changes from paper</h2>
+  <h2>How it's different from paper</h2>
   <table class="compare">
     <thead><tr><th scope="col">Paper card</th><th scope="col">${brandName}</th></tr></thead>
     <tbody>
       <tr><td>Gets left at home</td><td>Sits on the phone they already carry</td></tr>
-      <tr><td>You can't tell who comes back</td><td>You see cards, stamps, rewards and repeat visits</td></tr>
+      <tr><td>You can't tell how many come back</td><td>You see cards, stamps, rewards and repeat visits</td></tr>
       <tr><td>A new offer means new cards</td><td>Change the reward once and every card updates</td></tr>
       <tr><td>Anyone with a pen can add a tick</td><td>Only your team can stamp, using a PIN</td></tr>
     </tbody>
@@ -193,7 +193,7 @@ ${loyaltyCard({
   }, 3, { heading: 'h1' })}
 <p class="demo-note" id="demo-note" role="status" hidden></p>
 <button class="btn btn-ink btn-big block" id="demo-stamp" type="button">Add a stamp</button>
-<p class="fine">This is how your card could look, with your logo, colours and reward.</p>
+<p class="fine">This is how your card could look, with your colours and reward. Your logo can replace the letter in the circle.</p>
 ${contact('btn btn-primary btn-big block')}
 <p class="fine small-links"><a href="/">What is ${brandName}?</a></p>
 </main>`,
@@ -220,7 +220,7 @@ ${cafe.card_note ? html`<p class="card-note">${cafe.card_note}</p>` : ''}
 </form>
 <p class="fine">${cafe.customer_details
     ? 'No app and no sign-up. Adding your name later is up to you.'
-    : "No app and no sign-up. We don't ask for your name, email or phone."}
+    : "No app and no sign-up. We don't ask for your name, email or phone number."}
 A cookie remembers your card on this phone. <a href="/privacy">Privacy</a></p>
 </main>`,
     }),
@@ -251,7 +251,7 @@ ${cafe.card_note ? html`<p class="card-note">${cafe.card_note}</p>` : ''}
 <p class="fine">To find your card again, scan the sign on the counter with this phone.</p>
 <div class="keep">
   <button type="button" class="btn btn-line block" id="keep" data-title="${cafe.name} stamp card">Save my card link</button>
-  <p class="fine" id="keep-note">Send it to yourself. Opening it on a new phone brings this card with you.</p>
+  <p class="fine" id="keep-note">Send it to yourself. Opening it on a new phone brings this card back.</p>
 </div>
 ${cafe.review_url ? html`<a class="btn btn-line block" href="${cafe.review_url}" target="_blank" rel="noopener noreferrer">Leave a Google review</a>` : ''}
 ${card.customer_name
@@ -269,8 +269,8 @@ ${card.customer_name
       body: html`<main>
 <section class="panel stack">
   <h1>Delete this card?</h1>
-  <p>Card <b>${card.code}</b> at ${cafe.name}: ${plural(card.stamps, 'stamp')}${card.customer_name ? ', and your name' : ''}.
-  It is removed for good. This can't be undone.</p>
+  <p>Card <b>${card.code}</b> at ${cafe.name}: ${plural(card.stamps, 'stamp')}${card.customer_name ? ', and your details' : ''}.
+  All of it will be removed for good. This can't be undone.</p>
   <form method="post" action="/card/${card.token}/delete"><button class="btn btn-danger btn-big block">Delete my card</button></form>
   <a class="btn btn-line block" href="/card/${card.token}">Keep my card</a>
 </section>
@@ -292,7 +292,7 @@ We provide digital stamp cards to cafés. ${privacyEmail
   <li><b>Cookies:</b> one per café remembers your card, for up to 400 days after you last opened it. Staff and café owners get a login cookie. We use no advertising or analytics cookies.</li>
   <li><b>Technical data:</b> our server briefly uses your IP address to stop abuse. Our hosting provider may keep technical logs.</li>
   <li><b>Camera:</b> café staff use a camera to read card codes. The video stays on their device, is not recorded and is not sent to us.</li>
-  <li><b>Cafés and their contacts:</b> cafés we visit or plan to visit, cafés that contact us through our site, and cafés that use our service. We keep the café's name, suburb and address, a contact person's name, phone and email, the loyalty card you use now, whether you are happy for us to message you, notes of our conversations and, for customers, payment records. Some business details come from public sources. Only we can see these.</li>
+  <li><b>Cafés and their contacts:</b> cafés we visit or plan to visit, cafés that contact us through our site, and cafés that use our service. We keep the café's name, suburb and address, a contact person's name, phone and email; the loyalty card the café uses now; whether that person is happy for us to message them; notes of our conversations; and, for cafés that pay us, payment records. Some business details come from public sources. Only we can see these.</li>
 </ul>
 
 <h2>Why</h2>
@@ -388,7 +388,7 @@ ${report.people.length === 0 ? html`<p class="panel">Nobody yet. Customers find 
     <strong>${person.name}</strong>
     ${person.email && html`<span>${person.email}</span>`}
     <span class="muted">${person.visits
-      ? `${plural(person.visits, 'visit')} · ${plural(person.stamps, 'stamp')} · ${plural(person.rewards, 'reward')} · last ${shortDate.format(person.last)}`
+      ? `${plural(person.visits, 'visit')} · ${plural(person.stamps, 'stamp')} · ${plural(person.rewards, 'reward')} · last visit ${shortDate.format(person.last)}`
       : `No visits in ${report.year}`}</span>
   </li>`)}
 </ul>

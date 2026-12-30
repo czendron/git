@@ -105,8 +105,8 @@ ${body}
     const hi = `Hi ${lead.contact ? firstName(lead.contact) : 'there'}`;
     const out = 'Reply "no thanks" if you\'d rather not hear from me.';
     return [
-      ['Depois da visita', `${hi}, it's ${me} from ${brandName}. Great to chat at ${lead.name}. Here's how your card could look: ${lookUrl} ${out} Cheers, ${me}`],
-      ['Voltar a falar', `${hi}, ${me} from ${brandName} here. Is there a quiet time this week for a 5-minute visit to ${lead.name}? ${out}`],
+      ['Depois da visita', `${hi}, it's ${me} from ${brandName}. Great to chat at ${lead.name}. Here's how your card could look: ${lookUrl}\n\n${out} Cheers, ${me}`],
+      ['Voltar a falar', `${hi}, ${me} from ${brandName} here. Is there a quiet time this week when I could pop into ${lead.name} for 5 minutes? ${out}`],
       ['Começar o teste', `${hi}, the card for ${lead.name} is ready. I'll drop off the counter sign and show the team how to stamp. What time suits? ${out} Cheers, ${me}`],
       ['Fim do teste', `${hi}, your free trial of ${brandName} at ${lead.name} ends soon. Happy to go through the numbers together. Would you like to keep it going? ${out} Cheers, ${me}`],
     ];
@@ -442,7 +442,7 @@ ${error ? html`<p class="toast error" role="alert">${error}</p>` : ''}
       themeColor: colour.bg,
       body: html`<main>
 ${loyaltyCard({ name: lead.name, reward, stamps_needed: stamps, bg_color: colour.bg, accent_color: colour.accent, has_logo: false }, 3, { heading: 'h1' })}
-<p class="fine">Here's how your card could look: your logo, your colours, your reward.</p>
+<p class="fine">Here's how your card could look, with your colours and reward. Your logo can replace the letter in the circle.</p>
 <nav class="chips centre" aria-label="Colours">${COLOUR_PRESETS.map((preset) => html`
   <a class="chip" href="?c=${preset.name}&r=${encodeURIComponent(reward)}&n=${stamps}"${preset.name === colour.name ? raw(' aria-current="page"') : ''}>${preset.name}</a>`)}</nav>
 <nav class="chips centre" aria-label="Stamps">${[6, 8, 10].map((n) => html`
@@ -663,7 +663,7 @@ ${localOnly ? html`<p class="toast error no-print" role="alert" lang="pt-BR">Nã
 <section class="flyer">
   <p class="paper-brand">${brandName}</p>
   <h1>Turn coffees into regulars.</h1>
-  <p class="flyer-lead">A digital stamp card for your café. No app. No paper.</p>
+  <p class="flyer-lead">A digital stamp card for your café. No app. No paper cards.</p>
   <ol>
     <li><b>Customers scan the sign</b> on your counter and get their card.</li>
     <li><b>Your team scans their phone</b> and taps to stamp.</li>

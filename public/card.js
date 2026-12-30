@@ -40,6 +40,6 @@ keep?.addEventListener('click', async () => {
     await navigator.clipboard.writeText(url);
     note.textContent = 'Link copied. Paste it into a message to yourself.';
   } catch (error) {
-    if (error.name !== 'AbortError') note.textContent = `Copy this address and keep it: ${url}`;
+    if (error.name !== 'AbortError') note.textContent = `Copy this link and keep it: ${url}`;
   }
 });

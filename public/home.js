@@ -14,7 +14,7 @@ button.addEventListener('click', () => {
   setStamps(card, stamps, { animate: true });
   card.querySelector('.card-status').textContent = statusText(needed, card.dataset.reward, stamps);
   button.textContent = stamps >= needed ? 'Start again' : 'Add a stamp';
-  note.textContent = stamps >= needed ? 'Reward unlocked' : 'Stamp added';
+  note.textContent = stamps >= needed ? 'Reward ready' : 'Stamp added';
   note.hidden = stamps === 0;
   // Restarts the little pop each time.
   note.classList.remove('pop');

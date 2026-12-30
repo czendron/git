@@ -533,7 +533,7 @@ details.panel > summary ~ * { margin-top: 14px; }
 .drafts { display: flex; flex-direction: column; gap: 14px; list-style: none; padding: 0; }
 .draft { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; background: var(--soft); }
 .draft-title { font-weight: 800; }
-.draft-text { font-size: .98rem; overflow-wrap: anywhere; }
+.draft-text { font-size: .98rem; white-space: pre-line; overflow-wrap: anywhere; }
 
 .checks { display: flex; flex-direction: column; gap: 10px; list-style: none; padding: 0; }
 .checks li { position: relative; display: flex; flex-direction: column; padding-left: 32px; font-weight: 700; }
