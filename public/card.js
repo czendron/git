@@ -26,3 +26,20 @@ async function refresh() {
 
 setInterval(refresh, 3000);
 document.addEventListener('visibilitychange', refresh);
+
+// "Save my card link" uses the phone's share sheet, or copies the address.
+const keep = document.getElementById('keep');
+keep?.addEventListener('click', async () => {
+  const url = window.location.href.split(/[?#]/)[0];
+  const note = document.getElementById('keep-note');
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: keep.dataset.title, url });
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+    note.textContent = 'Link copied. Paste it into a message to yourself.';
+  } catch (error) {
+    if (error.name !== 'AbortError') note.textContent = `Copy this address and keep it: ${url}`;
+  }
+});

@@ -1,11 +1,12 @@
-import { randomInt } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import QRCode from 'qrcode';
-import { createLimiter, createSessions, hashPin, readCookie, safeEqual, verifyPin } from './auth.js';
-import { statusText } from '../public/shared.js';
-import { parseCafeInput, parseDetails } from './validate.js';
+import { COLOUR_PRESETS, statusText } from '../public/shared.js';
+import { adminRoutes } from './admin/routes.js';
+import { createLimiter, createSessions, createSigner, readCookie, verifyPin } from './auth.js';
+import { dayKeys } from './dates.js';
+import { parseDetails, parseEnquiry } from './validate.js';
 import { createViews } from './views.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
@@ -24,8 +25,11 @@ export function createApp({ config, db }) {
   if (config.trustProxy) app.set('trust proxy', 1);
 
   const sessions = createSessions(config.sessionSecret);
+  const looks = createSigner(config.sessionSecret, 'look');
   const cardLimit = createLimiter({ limit: 100, windowMs: HOUR });
-  const adminFailures = createLimiter({ limit: 10, windowMs: QUARTER_HOUR });
+  const enquiryLimit = createLimiter({ limit: 5, windowMs: HOUR });
+  const enquiryDaily = createLimiter({ limit: 100, windowMs: DAY });
+  const today = () => dayKeys(config.timeZone)();
 
   const form = express.urlencoded({ extended: false, limit: '10kb' });
   const json = express.json({ limit: '2mb' });
@@ -34,7 +38,7 @@ export function createApp({ config, db }) {
   const cookieOptions = (req, maxAge) => ({
     httpOnly: true,
     sameSite: 'lax',
-    secure: req.secure || config.baseUrl.startsWith('https://'),
+    secure: req.secure || Boolean(config.baseUrl?.startsWith('https://')),
     path: '/',
     maxAge,
   });
@@ -49,11 +53,22 @@ export function createApp({ config, db }) {
       'Referrer-Policy': 'same-origin',
       'Permissions-Policy': 'camera=(self)',
     });
+    // Once served over HTTPS, browsers should keep using it.
+    if (config.baseUrl?.startsWith('https://')) res.set('Strict-Transport-Security', 'max-age=31536000');
     next();
   });
 
   app.use(express.static(PUBLIC_DIR, { maxAge: '5m' }));
   app.get('/vendor/jsQR.js', (req, res) => res.sendFile(JSQR_FILE, { dotfiles: 'allow' }));
+
+  // Used by the host to check that the server and its database are alive.
+  app.get('/healthz', (req, res) => {
+    db.ping();
+    res.type('text').send('ok');
+  });
+  app.get('/robots.txt', (req, res) => res.type('text').send(config.indexable
+    ? 'User-agent: *\nDisallow: /admin\nDisallow: /c/\nDisallow: /card/\nDisallow: /s/\nDisallow: /o/\nDisallow: /look/\n'
+    : 'User-agent: *\nDisallow: /\n'));
 
   // Pages hold private data, so nothing below is cached unless it says so.
   app.use((req, res, next) => {
@@ -80,12 +95,59 @@ export function createApp({ config, db }) {
   });
 
   app.get('/', (req, res) => res.send(views.home()));
+  app.get('/privacy', (req, res) => res.send(views.privacy()));
 
   app.get('/logo/:slug', (req, res) => {
     const logo = db.logo(req.cafe.slug);
     if (!logo) return notFound(res);
     res.set('Cache-Control', 'public, max-age=86400');
     return res.type('image/png').send(Buffer.from(logo));
+  });
+
+  // ---- Cafés asking about the service ----
+
+  app.get('/join', (req, res) => (config.enquiries === false ? notFound(res) : res.send(views.join())));
+  app.get('/join/thanks', (req, res) => res.send(views.joinDone()));
+
+  app.post('/join', form, (req, res) => {
+    if (config.enquiries === false) return notFound(res);
+    const { error, value, bot } = parseEnquiry(req.body);
+    if (bot) return res.redirect(303, '/join/thanks');
+    if (error) return res.status(400).send(views.join(value, error));
+    if (enquiryLimit.blocked(req.ip) || enquiryDaily.blocked('all')) {
+      return res.status(429).send(views.message('Please try again later', 'We have received several requests just now.'));
+    }
+    enquiryLimit.hit(req.ip);
+    enquiryDaily.hit('all');
+
+    const reply = { status: 'interested', next_step: 'Responder o pedido feito pelo site', next_date: today() };
+    const details = [
+      `Pediu contato pelo site. Nome: ${value.contact}.`,
+      value.email && `E-mail: ${value.email}.`,
+      value.phone && `Telefone: ${value.phone}.`,
+      value.message && `Mensagem: ${value.message}`,
+    ].filter(Boolean).join(' ');
+    // A café already on the list keeps its record; the request is added to it.
+    const known = db.leadByName(value.name);
+    const lead = known
+      ? db.updateLead(known.id, ['customer', 'trial'].includes(known.status)
+        ? { next_step: reply.next_step, next_date: reply.next_date }
+        : reply)
+      : db.createLead({
+        name: value.name, contact: value.contact, email: value.email, phone: value.phone, area: value.area,
+        priority: 'A', source: 'site', can_message: 1, ...reply,
+      });
+    db.addNote(lead.id, details);
+    return res.redirect(303, '/join/thanks');
+  });
+
+  // A card preview made in the admin and sent to one café. The signed link carries everything.
+  app.get('/look/:look', (req, res) => {
+    const look = looks.open(req.params.look);
+    if (!look) return notFound(res);
+    const [name, colourName, reward, stamps] = look;
+    const colour = COLOUR_PRESETS.find((preset) => preset.name === colourName) ?? COLOUR_PRESETS[0];
+    return res.send(views.look({ name, reward, stamps, colour }));
   });
 
   // ---- Customers ----
@@ -122,6 +184,21 @@ export function createApp({ config, db }) {
     return { card, cafe: db.cafeById(card.cafe_id) };
   };
 
+  // Lets the card or the stamping screen be added to a phone's home screen.
+  const manifest = (res, { name, shortName, start, colour }) => res.type('application/manifest+json').send(JSON.stringify({
+    name, short_name: shortName, start_url: start, scope: '/', display: 'standalone',
+    background_color: '#ffffff', theme_color: colour,
+    icons: [192, 512].map((size) => ({ src: `/icons/icon-${size}.png`, sizes: `${size}x${size}`, type: 'image/png' })),
+  }));
+
+  app.get('/card/:token/manifest.webmanifest', (req, res) => {
+    const { card, cafe } = cardAndCafe(req.params.token);
+    if (!card) return notFound(res);
+    return manifest(res, {
+      name: `${cafe.name} stamp card`, shortName: cafe.name, start: `/card/${card.token}`, colour: cafe.bg_color,
+    });
+  });
+
   app.get('/card/:token', async (req, res) => {
     const { card, cafe } = cardAndCafe(req.params.token);
     if (!card) return notFound(res);
@@ -155,6 +232,21 @@ export function createApp({ config, db }) {
     if (!card) return notFound(res);
     db.removeDetails(card.id);
     return res.redirect(303, `/card/${card.token}`);
+  });
+
+  app.get('/card/:token/delete', (req, res) => {
+    const { card, cafe } = cardAndCafe(req.params.token);
+    if (!card) return notFound(res);
+    return res.send(views.confirmDelete(cafe, card));
+  });
+
+  app.post('/card/:token/delete', (req, res) => {
+    const { card, cafe } = cardAndCafe(req.params.token);
+    if (!card) return notFound(res);
+    db.deleteCard(card.id);
+    if (readCookie(req, cardCookie(cafe)) === card.token) res.clearCookie(cardCookie(cafe), { path: '/' });
+    return res.send(views.message('Card deleted',
+      'Your card and its history are gone. You can get a new one any time at the counter.'));
   });
 
   // ---- PIN logins for staff and owners ----
@@ -197,6 +289,10 @@ export function createApp({ config, db }) {
     path: '/s', role: 'staff', hashOf: (cafe) => cafe.pin_hash, loginPage: views.staffLogin, ttl: 30 * DAY,
   });
   const stats = (cafe) => db.stats(cafe.id, config.timeZone);
+
+  app.get('/s/:slug/manifest.webmanifest', (req, res) => manifest(res, {
+    name: `${req.cafe.name} stamping`, shortName: 'Stamping', start: `/s/${req.cafe.slug}`, colour: req.cafe.bg_color,
+  }));
 
   app.get('/s/:slug', (req, res) => {
     if (!isStaff(req)) return res.send(views.staffLogin(req.cafe));
@@ -273,87 +369,21 @@ export function createApp({ config, db }) {
     // Switching the service off also closes the owner's login.
     hashOf: (cafe) => (cafe.customer_details ? cafe.owner_pin_hash : null),
   });
-  const yearNow = () =>
-    Number(new Intl.DateTimeFormat('en-CA', { timeZone: config.timeZone, year: 'numeric' }).format());
+  const yearNow = () => Number(today().slice(0, 4));
 
   app.get('/o/:slug', (req, res) => {
     if (!req.cafe.customer_details) return notFound(res);
     if (!isOwner(req)) return res.send(views.ownerLogin(req.cafe));
     const year = /^20\d\d$/.test(req.query.year) ? Number(req.query.year) : yearNow();
-    return res.send(views.ownerPage(req.cafe, db.yearReport(req.cafe.id, config.timeZone, year), yearNow()));
+    return res.send(views.ownerPage(req.cafe, db.yearReport(req.cafe.id, config.timeZone, year), yearNow(), {
+      months: db.monthlyReport(req.cafe.id, config.timeZone),
+      weekdays: db.weekdayTotals(req.cafe.id, config.timeZone),
+    }));
   });
 
   // ---- Admin ----
 
-  const adminSubject = `admin:${config.adminPassword}`;
-  const isAdmin = (req) => sessions.check(adminSubject, readCookie(req, 'admin'));
-
-  app.get('/admin', (req, res) => {
-    if (!isAdmin(req)) return res.send(views.adminLogin());
-    return res.send(views.adminList(db.listCafes().map((cafe) => ({ cafe, stats: stats(cafe) }))));
-  });
-
-  app.post('/admin/login', form, (req, res) => {
-    if (adminFailures.blocked(req.ip)) {
-      return res.status(429).send(views.adminLogin('Too many tries. Wait 15 minutes.'));
-    }
-    if (!safeEqual(req.body?.password ?? '', config.adminPassword)) {
-      adminFailures.hit(req.ip);
-      return res.status(401).send(views.adminLogin('Wrong password.'));
-    }
-    adminFailures.reset(req.ip);
-    res.cookie('admin', sessions.issue(adminSubject, 12 * HOUR), cookieOptions(req, 12 * HOUR));
-    return res.redirect(303, '/admin');
-  });
-
-  app.post('/admin/logout', (req, res) => {
-    res.clearCookie('admin', { path: '/' });
-    res.redirect(303, '/admin');
-  });
-
-  app.use('/admin', (req, res, next) => {
-    if (isAdmin(req)) return next();
-    if (req.method === 'GET') return res.redirect('/admin');
-    return res.status(401).json({ error: 'Please log in again.' });
-  });
-
-  app.get('/admin/new', (req, res) => res.send(views.adminNew(String(randomInt(100000, 1000000)))));
-
-  const saveCafe = (existing) => (req, res) => {
-    const { errors, value } = parseCafeInput(req.body, { current: existing ? req.cafe : null });
-    if (errors.length) return res.status(400).json({ error: errors.join(' ') });
-    const data = {
-      ...value,
-      pinHash: value.pin ? hashPin(value.pin) : undefined,
-      ownerPinHash: value.ownerPin ? hashPin(value.ownerPin) : undefined,
-    };
-    if (existing) {
-      db.updateCafe(req.cafe.id, data);
-      return res.json({ slug: req.cafe.slug });
-    }
-    return res.status(201).json({ slug: db.createCafe(data).slug });
-  };
-
-  app.post('/admin/cafes', json, saveCafe(false));
-  app.post('/admin/cafes/:slug', json, saveCafe(true));
-
-  app.get('/admin/cafes/:slug', async (req, res) => {
-    const customerUrl = `${baseUrl(req)}/c/${req.cafe.slug}`;
-    res.send(views.adminCafe({
-      cafe: req.cafe,
-      stats: stats(req.cafe),
-      customerUrl,
-      staffUrl: `${baseUrl(req)}/s/${req.cafe.slug}`,
-      ownerUrl: `${baseUrl(req)}/o/${req.cafe.slug}`,
-      qrSvg: await qr(customerUrl),
-    }));
-  });
-
-  app.get('/admin/cafes/:slug/poster', async (req, res) => {
-    const url = `${baseUrl(req)}/c/${req.cafe.slug}`;
-    const localOnly = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
-    res.send(views.poster(req.cafe, await qr(url), { localOnly }));
-  });
+  adminRoutes(app, { config, db, sessions, looks, cookieOptions, baseUrl, qr, stats, today, form, json });
 
   app.use((req, res) => notFound(res));
 
@@ -361,8 +391,9 @@ export function createApp({ config, db }) {
     const status = error.status || 500;
     if (status >= 500) console.error(error);
     if (res.headersSent) return next(error);
-    const text = status === 413 ? 'That file is too large.' : 'Something went wrong. Please try again.';
-    if (req.is('application/json')) return res.status(status).json({ error: text });
+    let text = status === 413 ? 'That file is too large.' : 'Something went wrong. Please try again.';
+    if (req.path.startsWith('/admin')) text = status === 413 ? 'Arquivo grande demais.' : 'Algo deu errado. Tente de novo.';
+    if (req.is('application/json') || req.is('application/octet-stream')) return res.status(status).json({ error: text });
     return res.status(status).send(views.message('Sorry', text));
   });
 

@@ -231,10 +231,11 @@ test('"returning" counts visits on different days in Queensland time', () => {
   store.close();
 });
 
-test('the contact button only appears with a safe link', () => {
+test('the contact button uses a safe link, or else the form on the site', () => {
   assert.equal(loadConfig({ CONTACT_URL: 'javascript:alert(1)' }).contactUrl, '');
   assert.equal(loadConfig({ CONTACT_URL: 'tel:+61400000000' }).contactUrl, 'tel:+61400000000');
-  assert.doesNotMatch(createViews({}).home(), /Get it for your café/);
+  assert.match(createViews({}).home(), /href="\/join">Get it for your café/);
+  assert.doesNotMatch(createViews({ enquiries: false }).home(), /Get it for your café/);
   const page = createViews({ brandName: 'Test Brand', contactUrl: 'mailto:hello@example.com' }).home();
   assert.match(page, /href="mailto:hello@example.com">Get it for your café/);
   assert.match(page, /Test Brand/);

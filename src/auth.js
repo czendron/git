@@ -32,6 +32,23 @@ export function createSessions(secret) {
   };
 }
 
+// Links that carry their own data, signed so that nobody can make one up.
+export function createSigner(secret, purpose) {
+  // 128 bits of the signature is plenty, and keeps the link short enough for a text message.
+  const sign = (data) => createHmac('sha256', secret).update(`${purpose}.${data}`).digest('base64url').slice(0, 22);
+  return {
+    seal(value) {
+      const data = Buffer.from(JSON.stringify(value)).toString('base64url');
+      return `${data}.${sign(data)}`;
+    },
+    open(token) {
+      const [data, signature] = String(token).split('.');
+      if (!signature || !safeEqual(signature, sign(data))) return null;
+      return JSON.parse(Buffer.from(data, 'base64url'));
+    },
+  };
+}
+
 export function readCookie(req, name) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const at = part.indexOf('=');

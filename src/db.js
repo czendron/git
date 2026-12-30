@@ -1,5 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { addDays, addMonths, dayKeys } from './dates.js';
+import { SALES_SCHEMA, salesStore } from './sales.js';
 
 const SCHEMA = `
   PRAGMA journal_mode = WAL;
@@ -44,6 +46,8 @@ const SCHEMA = `
     redeemed_event_id INTEGER REFERENCES events(id)
   );
   CREATE INDEX IF NOT EXISTS bonus_by_card ON bonus_rewards (card_id);
+  -- Addresses of deleted cafés. A new café never takes one, so an old printed sign can't open it.
+  CREATE TABLE IF NOT EXISTS retired_slugs (slug TEXT PRIMARY KEY);
 `;
 
 // Columns added after the first version. Older database files get them on start-up.
@@ -52,6 +56,7 @@ const ADDED_COLUMNS = {
     bonus_levels: "TEXT NOT NULL DEFAULT '[]'",
     customer_details: 'INTEGER NOT NULL DEFAULT 0',
     owner_pin_hash: 'TEXT',
+    welcome_stamps: 'INTEGER NOT NULL DEFAULT 0',
   },
   cards: {
     total: 'INTEGER NOT NULL DEFAULT 0',
@@ -76,13 +81,15 @@ function addMissingColumns(db) {
 }
 
 const CAFE_COLUMNS = `id, slug, name, reward, stamps_needed, bg_color, accent_color,
-  pin_hash, updated_at, logo IS NOT NULL AS has_logo, bonus_levels, customer_details, owner_pin_hash`;
+  pin_hash, updated_at, logo IS NOT NULL AS has_logo, bonus_levels, customer_details, owner_pin_hash, welcome_stamps`;
 
 const toCafe = (row) => row && { ...row, bonus: JSON.parse(row.bonus_levels) };
 
 // No 0/O or 1/I/L, so staff can read a code out loud without mistakes.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const UNDO_WINDOW_MS = 10 * 60 * 1000;
+// Everything in a backup, parents before children.
+const BACKUP_TABLES = ['cafes', 'cards', 'events', 'bonus_rewards', 'leads', 'lead_notes', 'payments', 'retired_slugs'];
 
 export function slugify(name) {
   const slug = name
@@ -100,6 +107,7 @@ export function slugify(name) {
 export function openDb(filename) {
   const db = new DatabaseSync(filename);
   db.exec(SCHEMA);
+  db.exec(SALES_SCHEMA);
   addMissingColumns(db);
 
   const get = (sql, ...params) => db.prepare(sql).get(...params);
@@ -129,8 +137,53 @@ export function openDb(filename) {
     return Number(lastInsertRowid);
   }
 
+  // A full card keeps the reward it earned, even when the café then changes the rules.
+  function keepEarned(cafe, now) {
+    const needed = cafe.stamps_needed;
+    for (const card of all('SELECT * FROM cards WHERE cafe_id = ? AND stamps >= ?', cafe.id, needed)) {
+      // Recorded as an already-undone line, so it never shows up in any report.
+      const eventId = Number(run(
+        "INSERT INTO events (cafe_id, card_id, type, amount, undone, created_at) VALUES (?, ?, 'redeem', ?, 1, ?)",
+        cafe.id, card.id, needed, now,
+      ).lastInsertRowid);
+      for (let left = card.stamps; left >= needed; left -= needed) {
+        run('INSERT INTO bonus_rewards (card_id, reward, earned_event_id) VALUES (?, ?, ?)', card.id, cafe.reward, eventId);
+      }
+      run('UPDATE cards SET stamps = stamps % ? WHERE id = ?', needed, card.id);
+    }
+  }
+
+  const slugTaken = (slug) => Boolean(cafeBySlug(slug) || get('SELECT 1 FROM retired_slugs WHERE slug = ?', slug));
+
+  const columnsOf = (schema, table) => all(`PRAGMA ${schema}.table_info(${table})`).map((column) => column.name);
+
   return {
+    ...salesStore({ get, all, run, transaction }),
     close: () => db.close(),
+    ping: () => get('SELECT 1 AS ok'),
+    // A consistent copy of the whole database, safe to take while the server runs.
+    snapshot: (file) => run('VACUUM INTO ?', file),
+
+    // Replaces everything with a backup copy, all or nothing.
+    restore(file) {
+      run('ATTACH DATABASE ? AS backup', file);
+      try {
+        const check = get('PRAGMA backup.integrity_check');
+        const isBackup = ['cafes', 'cards', 'events'].every((table) => columnsOf('backup', table).length);
+        if (check.integrity_check !== 'ok' || !isBackup) throw new Error('Not a backup of this system.');
+        transaction(() => {
+          run('PRAGMA defer_foreign_keys = ON');
+          for (const table of [...BACKUP_TABLES].reverse()) run(`DELETE FROM main.${table}`);
+          for (const table of BACKUP_TABLES) {
+            const saved = columnsOf('backup', table);
+            const shared = columnsOf('main', table).filter((name) => saved.includes(name)).join(', ');
+            if (shared) run(`INSERT INTO main.${table} (${shared}) SELECT ${shared} FROM backup.${table}`);
+          }
+        });
+      } finally {
+        run('DETACH DATABASE backup');
+      }
+    },
     cafeBySlug,
     cafeById,
     listCafes: () => all(`SELECT ${CAFE_COLUMNS} FROM cafes ORDER BY name COLLATE NOCASE`).map(toCafe),
@@ -139,28 +192,37 @@ export function openDb(filename) {
     createCafe(cafe, now = Date.now()) {
       const base = slugify(cafe.name);
       let slug = base;
-      for (let n = 2; cafeBySlug(slug); n += 1) slug = `${base}-${n}`;
+      for (let n = 2; slugTaken(slug); n += 1) slug = `${base}-${n}`;
       run(
         `INSERT INTO cafes (slug, name, reward, stamps_needed, bg_color, accent_color, logo, pin_hash, updated_at,
-           bonus_levels, customer_details, owner_pin_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           bonus_levels, customer_details, owner_pin_hash, welcome_stamps)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         slug, cafe.name, cafe.reward, cafe.stampsNeeded, cafe.bgColor, cafe.accentColor,
         cafe.logo ?? null, cafe.pinHash, now,
         JSON.stringify(cafe.bonus ?? []), cafe.customerDetails ? 1 : 0, cafe.ownerPinHash ?? null,
+        cafe.welcomeStamps ?? 0,
       );
       return cafeBySlug(slug);
     },
 
     // The slug never changes: it is printed on the counter sign.
     updateCafe(id, cafe, now = Date.now()) {
-      run(
-        `UPDATE cafes SET name = ?, reward = ?, stamps_needed = ?, bg_color = ?, accent_color = ?,
-         logo = COALESCE(?, logo), pin_hash = COALESCE(?, pin_hash), updated_at = ?,
-         bonus_levels = ?, customer_details = ?, owner_pin_hash = COALESCE(?, owner_pin_hash) WHERE id = ?`,
-        cafe.name, cafe.reward, cafe.stampsNeeded, cafe.bgColor, cafe.accentColor,
-        cafe.logo ?? null, cafe.pinHash ?? null, now,
-        JSON.stringify(cafe.bonus ?? []), cafe.customerDetails ? 1 : 0, cafe.ownerPinHash ?? null, id,
-      );
+      transaction(() => {
+        const before = cafeById(id);
+        if (before && (cafe.reward !== before.reward || cafe.stampsNeeded > before.stamps_needed)) {
+          keepEarned(before, now);
+        }
+        run(
+          `UPDATE cafes SET name = ?, reward = ?, stamps_needed = ?, bg_color = ?, accent_color = ?,
+           logo = COALESCE(?, logo), pin_hash = COALESCE(?, pin_hash), updated_at = ?,
+           bonus_levels = ?, customer_details = ?, owner_pin_hash = COALESCE(?, owner_pin_hash),
+           welcome_stamps = ? WHERE id = ?`,
+          cafe.name, cafe.reward, cafe.stampsNeeded, cafe.bgColor, cafe.accentColor,
+          cafe.logo ?? null, cafe.pinHash ?? null, now,
+          JSON.stringify(cafe.bonus ?? []), cafe.customerDetails ? 1 : 0, cafe.ownerPinHash ?? null,
+          cafe.welcomeStamps ?? 0, id,
+        );
+      });
     },
 
     createCard(cafeId, now = Date.now()) {
@@ -169,8 +231,31 @@ export function openDb(filename) {
         code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
       } while (get('SELECT 1 FROM cards WHERE cafe_id = ? AND code = ?', cafeId, code));
       const token = randomBytes(16).toString('base64url');
-      run('INSERT INTO cards (cafe_id, token, code, created_at) VALUES (?, ?, ?, ?)', cafeId, token, code, now);
+      // Some cafés give new cards a head start. It never fills the card by itself.
+      const gift = get('SELECT MIN(welcome_stamps, stamps_needed - 1) AS stamps FROM cafes WHERE id = ?', cafeId)?.stamps ?? 0;
+      run('INSERT INTO cards (cafe_id, token, code, stamps, total, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        cafeId, token, code, gift, gift, now);
       return get('SELECT * FROM cards WHERE token = ?', token);
+    },
+
+    // Removes the café with its cards and history. Its printed sign stops working.
+    deleteCafe(id) {
+      transaction(() => {
+        run('DELETE FROM bonus_rewards WHERE card_id IN (SELECT id FROM cards WHERE cafe_id = ?)', id);
+        run('DELETE FROM events WHERE cafe_id = ?', id);
+        run('DELETE FROM cards WHERE cafe_id = ?', id);
+        run('INSERT OR IGNORE INTO retired_slugs (slug) SELECT slug FROM cafes WHERE id = ?', id);
+        run('DELETE FROM cafes WHERE id = ?', id);
+      });
+    },
+
+    // Removes one customer's card, stamps and any name or email they shared.
+    deleteCard(id) {
+      transaction(() => {
+        run('DELETE FROM bonus_rewards WHERE card_id = ?', id);
+        run('DELETE FROM events WHERE card_id = ?', id);
+        run('DELETE FROM cards WHERE id = ?', id);
+      });
     },
 
     cardByToken: (token) => get('SELECT * FROM cards WHERE token = ?', token),
@@ -230,6 +315,8 @@ export function openDb(filename) {
           return null;
         }
         const stamped = event.type === 'stamp';
+        // These stamps have since become a saved reward, so there is nothing left to take back.
+        if (stamped && cardById(event.card_id).stamps < event.amount) return null;
         run('UPDATE cards SET stamps = stamps + ?, total = total - ? WHERE id = ?',
           stamped ? -event.amount : event.amount, stamped ? event.amount : 0, event.card_id);
         if (stamped) run('DELETE FROM bonus_rewards WHERE earned_event_id = ?', event.id);
@@ -274,6 +361,66 @@ export function openDb(filename) {
 
     removeDetails(cardId) {
       run('UPDATE cards SET customer_name = NULL, customer_email = NULL, consent_at = NULL WHERE id = ?', cardId);
+    },
+
+    // The last few calendar months, newest first. "returning" means two or more days in that month.
+    monthlyReport(cafeId, timeZone, count = 6, now = Date.now()) {
+      const dayOf = dayKeys(timeZone);
+      const thisMonth = `${dayOf(now).slice(0, 7)}-01`;
+      const months = new Map(Array.from({ length: count }, (_, i) => {
+        const month = addMonths(thisMonth, -i).slice(0, 7);
+        return [month, { month, newCards: 0, stamps: 0, rewards: 0, visitDays: new Map() }];
+      }));
+      for (const card of all('SELECT created_at FROM cards WHERE cafe_id = ?', cafeId)) {
+        const entry = months.get(dayOf(card.created_at).slice(0, 7));
+        if (entry) entry.newCards += 1;
+      }
+      for (const event of all('SELECT * FROM events WHERE cafe_id = ? AND undone = 0', cafeId)) {
+        const day = dayOf(event.created_at);
+        const entry = months.get(day.slice(0, 7));
+        if (!entry) continue;
+        if (event.type === 'redeem') {
+          entry.rewards += 1;
+          continue;
+        }
+        entry.stamps += event.amount;
+        if (!entry.visitDays.has(event.card_id)) entry.visitDays.set(event.card_id, new Set());
+        entry.visitDays.get(event.card_id).add(day);
+      }
+      return [...months.values()].map(({ visitDays, ...entry }) => ({
+        ...entry,
+        visitors: visitDays.size,
+        returning: [...visitDays.values()].filter((days) => days.size > 1).length,
+      }));
+    },
+
+    // Stamps by day of the week (Monday first) over the last 90 days.
+    weekdayTotals(cafeId, timeZone, now = Date.now()) {
+      const dayOf = dayKeys(timeZone);
+      const from = addDays(dayOf(now), -89);
+      const totals = Array(7).fill(0);
+      for (const event of all("SELECT * FROM events WHERE cafe_id = ? AND undone = 0 AND type = 'stamp'", cafeId)) {
+        const day = dayOf(event.created_at);
+        if (day >= from) totals[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7] += event.amount;
+      }
+      return totals;
+    },
+
+    // Everything, or one café, over the last seven days, today included.
+    weekUsage(timeZone, { cafeId, now = Date.now() } = {}) {
+      const dayOf = dayKeys(timeZone);
+      const from = addDays(dayOf(now), -6);
+      const recent = (row) => dayOf(row.created_at) >= from && (!cafeId || row.cafe_id === cafeId);
+      const events = all('SELECT * FROM events WHERE undone = 0 AND created_at > ?', now - 9 * 24 * 60 * 60 * 1000)
+        .filter(recent);
+      const stamps = events.filter((event) => event.type === 'stamp');
+      return {
+        stamps: stamps.reduce((sum, event) => sum + event.amount, 0),
+        rewards: events.length - stamps.length,
+        newCards: all('SELECT cafe_id, created_at FROM cards WHERE created_at > ?', now - 9 * 24 * 60 * 60 * 1000)
+          .filter(recent).length,
+        activeCafes: new Set(stamps.map((event) => event.cafe_id)).size,
+      };
     },
 
     // One year in the café's time zone: who used their card, who didn't, and who they are.

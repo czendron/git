@@ -25,11 +25,18 @@ function say(text, { error = false, undo = false } = {}) {
 }
 
 async function api(action, body) {
-  const response = await fetch(`/api/s/${slug}/${action}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  let response;
+  try {
+    response = await fetch(`/api/s/${slug}/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout?.(10000),
+    });
+  } catch {
+    // The request may or may not have arrived, so never suggest just tapping again.
+    throw new Error('No connection. Check the Wi-Fi, then find the card again and look at the count before adding.');
+  }
   if (response.status === 401) window.location.reload();
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Something went wrong. Try again.');
@@ -109,7 +116,7 @@ function scanFrame() {
   requestAnimationFrame(scanFrame);
 }
 
-$('start').addEventListener('click', async () => {
+async function startCamera() {
   say('');
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
@@ -121,8 +128,9 @@ $('start').addEventListener('click', async () => {
     stopCamera();
     say("Can't use the camera. Allow camera access, or type the card code.", { error: true });
   }
-});
+}
 
+$('start').addEventListener('click', startCamera);
 $('cancel').addEventListener('click', stopCamera);
 
 function findByCode() {
@@ -161,6 +169,7 @@ $('undo').addEventListener('click', async () => {
   if (lastEventId === null) say('Undone');
 });
 
+// One tap to the next customer: the camera opens again by itself.
 $('next').addEventListener('click', () => {
   card = null;
   lastEventId = null;
@@ -169,4 +178,13 @@ $('next').addEventListener('click', () => {
   result.hidden = true;
   $('scan').hidden = false;
   window.scrollTo(0, 0);
+  if (navigator.mediaDevices?.getUserMedia) startCamera();
 });
+
+const offline = $('offline');
+const showConnection = () => {
+  offline.hidden = navigator.onLine;
+};
+window.addEventListener('online', showConnection);
+window.addEventListener('offline', showConnection);
+showConnection();

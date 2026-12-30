@@ -9,24 +9,65 @@ for (const button of document.querySelectorAll('[data-copy]')) {
   button.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(button.dataset.copy);
-      button.textContent = 'Copied';
+      button.textContent = 'Copiado';
     } catch {
-      button.textContent = 'Copy it by hand';
+      button.textContent = 'Copie à mão';
     }
   });
 }
 
+// Anything that deletes asks first.
+for (const form of document.querySelectorAll('form[data-confirm]')) {
+  form.addEventListener('submit', (event) => {
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+  });
+}
+
+// Choosing a spreadsheet file puts its text in the box and imports it.
+document.getElementById('csv-file')?.addEventListener('change', async (event) => {
+  const [file] = event.target.files;
+  if (!file) return;
+  const importForm = document.getElementById('import-form');
+  importForm.elements.namedItem('csv').value = await file.text();
+  document.getElementById('csv-name').textContent = `Importando ${file.name}…`;
+  importForm.requestSubmit();
+});
+
+document.getElementById('restore-form')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const restoreForm = event.target;
+  const error = document.getElementById('restore-error');
+  const [file] = document.getElementById('restore-file').files;
+  const button = restoreForm.querySelector('button');
+  error.hidden = true;
+  button.disabled = true;
+  try {
+    const response = await fetch('/admin/system/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Confirm': document.getElementById('restore-word').value.trim() },
+      body: file,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Algo deu errado. Tente de novo.');
+    window.location.assign('/admin/system?restored=1');
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+    button.disabled = false;
+  }
+});
+
 // The PIN is stored hashed, so it can only be shown right after it is set.
 const pinNote = document.getElementById('pin-note');
 if (pinNote) {
-  const saved = [['Staff PIN', `pin:${pinNote.dataset.slug}`], ['Owner PIN', `owner-pin:${pinNote.dataset.slug}`]]
+  const saved = [['PIN da equipe', `pin:${pinNote.dataset.slug}`], ['PIN do dono', `owner-pin:${pinNote.dataset.slug}`]]
     .flatMap(([label, key]) => {
       const pin = sessionStorage.getItem(key);
       sessionStorage.removeItem(key);
       return pin ? [`${label}: ${pin}.`] : [];
     });
   if (saved.length) {
-    pinNote.textContent = `Saved. ${saved.join(' ')} Write it down, it won't be shown again.`;
+    pinNote.textContent = `Salvo. ${saved.join(' ')} Anote agora: não aparece de novo.`;
     pinNote.hidden = false;
   }
 }
@@ -79,12 +120,14 @@ if (form) {
     card.dataset.needed = needed;
     card.querySelector('.card-name').textContent = name || 'Your café';
     card.querySelector('.card-tagline').textContent = tagline(needed, reward);
-    card.querySelector('.card-status').textContent = statusText(needed, reward, 3);
+    // The preview shows a card partway through, never fewer stamps than a new card starts with.
+    const shown = Math.max(3, Number(field('welcomeStamps').value));
+    card.querySelector('.card-status').textContent = statusText(needed, reward, shown);
     badge.querySelector('.initial').textContent = (Array.from(name)[0] || 'C').toUpperCase();
     card.querySelectorAll('.slot:not(.reward)').forEach((slot, i) => {
       slot.hidden = i >= needed;
     });
-    setStamps(card, 3);
+    setStamps(card, shown);
     previewBonus();
     const sharing = field('customerDetails').checked;
     document.getElementById('owner-pin').hidden = !sharing;
@@ -129,7 +172,7 @@ if (form) {
       logo = file ? await toPng(file) : '';
     } catch {
       logo = '';
-      showError('That image could not be read. Use a PNG or JPG.');
+      showError('Não consegui ler essa imagem. Use PNG ou JPG.');
     }
     if (logo) {
       const image = badge.querySelector('.logo');
@@ -150,7 +193,8 @@ if (form) {
     const customerDetails = field('customerDetails').checked;
     const ownerPin = customerDetails ? field('ownerPin').value.trim() : '';
     const body = { pin, logo, customerDetails, ownerPin, bonus: bonusRows() };
-    for (const name of ['name', 'reward', 'stampsNeeded', 'bgColor', 'accentColor']) body[name] = field(name).value;
+    for (const name of ['name', 'reward', 'stampsNeeded', 'bgColor', 'accentColor', 'welcomeStamps']) body[name] = field(name).value;
+    if (form.dataset.lead) body.lead = Number(form.dataset.lead);
     try {
       const response = await fetch(form.dataset.action, {
         method: 'POST',
@@ -158,7 +202,7 @@ if (form) {
         body: JSON.stringify(body),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+      if (!response.ok) throw new Error(data.error || 'Algo deu errado. Tente de novo.');
       if (pin) sessionStorage.setItem(`pin:${data.slug}`, pin);
       if (ownerPin) sessionStorage.setItem(`owner-pin:${data.slug}`, ownerPin);
       window.location.assign(`/admin/cafes/${data.slug}`);

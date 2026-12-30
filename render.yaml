@@ -1,0 +1,48 @@
+# One click setup on Render (render.com): New > Blueprint > this repository.
+# Render asks for the values marked "sync: false" and keeps them private.
+# The disk holds the database, so it needs a paid instance (Starter).
+services:
+  - type: web
+    name: stamp-card
+    runtime: node
+    plan: starter
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    # node directly, so the shutdown signal reaches the app.
+    startCommand: node --disable-warning=ExperimentalWarning src/server.js
+    healthCheckPath: /healthz
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATA_DIR
+        value: /var/data
+      - key: DATA_LOCATION
+        value: Singapore
+      - key: SESSION_SECRET
+        generateValue: true
+      # At least 12 characters.
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional until you have a domain: the onrender.com address is used.
+      - key: BASE_URL
+        sync: false
+      - key: BRAND_NAME
+        sync: false
+      - key: SENDER_NAME
+        sync: false
+      - key: BUSINESS_NAME
+        sync: false
+      - key: ABN
+        sync: false
+      - key: PRIVACY_EMAIL
+        sync: false
+      - key: PAYMENT_DETAILS
+        sync: false

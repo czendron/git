@@ -1,5 +1,7 @@
 import { MAX_BONUS_LEVELS, MAX_BONUS_STAMPS, MAX_STAMPS, MIN_STAMPS } from '../public/shared.js';
 import { verifyPin } from './auth.js';
+import { isDay } from './dates.js';
+import { LEAD_STATUSES, PRIORITIES } from './sales.js';
 
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -13,15 +15,15 @@ function parseBonus(input, stampsNeeded, errors) {
   const levels = (Array.isArray(input) ? input : [])
     .map((level) => ({ stamps: Number(level?.stamps), reward: text(level?.reward), filled: Boolean(level?.stamps) }))
     .filter((level) => level.filled || level.reward);
-  if (levels.length > MAX_BONUS_LEVELS) errors.push(`Add up to ${MAX_BONUS_LEVELS} bigger rewards.`);
+  if (levels.length > MAX_BONUS_LEVELS) errors.push(`São no máximo ${MAX_BONUS_LEVELS} prêmios maiores.`);
   if (levels.some(({ stamps }) => !Number.isInteger(stamps) || stamps <= stampsNeeded || stamps > MAX_BONUS_STAMPS)) {
-    errors.push(`Each bigger reward needs a number above the card size, up to ${MAX_BONUS_STAMPS}.`);
+    errors.push(`Cada prêmio maior precisa de um número acima do tamanho do cartão, até ${MAX_BONUS_STAMPS}.`);
   }
   if (levels.some(({ reward }) => !reward || reward.length > 60)) {
-    errors.push('Name the prize for each bigger reward (up to 60 characters).');
+    errors.push('Escreva o prêmio de cada prêmio maior (até 60 letras).');
   }
   if (new Set(levels.map(({ stamps }) => stamps)).size !== levels.length) {
-    errors.push('Each bigger reward needs a different number.');
+    errors.push('Cada prêmio maior precisa de um número diferente.');
   }
   return levels.map(({ stamps, reward }) => ({ stamps, reward })).sort((a, b) => a.stamps - b.stamps);
 }
@@ -47,36 +49,113 @@ export function parseCafeInput(body = {}, { current }) {
   const accentColor = text(body.accentColor);
   const pin = text(body.pin);
 
-  if (!name || name.length > 50) errors.push('Enter a café name (up to 50 characters).');
-  if (!reward || reward.length > 60) errors.push('Enter a reward (up to 60 characters).');
+  if (!name || name.length > 50) errors.push('Escreva o nome do café (até 50 letras).');
+  if (!reward || reward.length > 60) errors.push('Escreva o prêmio (até 60 letras).');
   if (!Number.isInteger(stampsNeeded) || stampsNeeded < MIN_STAMPS || stampsNeeded > MAX_STAMPS) {
-    errors.push(`Stamps needed must be between ${MIN_STAMPS} and ${MAX_STAMPS}.`);
+    errors.push(`O cartão precisa ter de ${MIN_STAMPS} a ${MAX_STAMPS} carimbos.`);
   }
-  if (!HEX_COLOUR.test(bgColor) || !HEX_COLOUR.test(accentColor)) errors.push('Choose both colours.');
-  if ((isNew || pin) && !/^[0-9]{4,8}$/.test(pin)) errors.push('The staff PIN must be 4 to 8 digits.');
+  if (!HEX_COLOUR.test(bgColor) || !HEX_COLOUR.test(accentColor)) errors.push('Escolha as duas cores.');
+  if ((isNew || pin) && !/^[0-9]{4,8}$/.test(pin)) errors.push('O PIN da equipe precisa ter de 4 a 8 números.');
 
   const bonus = parseBonus(body.bonus, stampsNeeded, errors);
   const customerDetails = body.customerDetails === true;
   const ownerPin = customerDetails ? text(body.ownerPin) : '';
-  if (ownerPin && !/^[0-9]{6,10}$/.test(ownerPin)) errors.push('The owner PIN must be 6 to 10 digits.');
-  if (customerDetails && !ownerPin && !current?.owner_pin_hash) errors.push('Set an owner PIN for the customer list.');
+  if (ownerPin && !/^[0-9]{6,10}$/.test(ownerPin)) errors.push('O PIN do dono precisa ter de 6 a 10 números.');
+  if (customerDetails && !ownerPin && !current?.owner_pin_hash) errors.push('Crie um PIN do dono para a lista de clientes.');
   // The staff PIN must never open the owner's page.
   let samePin = Boolean(ownerPin) && ownerPin === pin;
   if (ownerPin && !pin && current) samePin = verifyPin(ownerPin, current.pin_hash);
   if (!ownerPin && pin && current?.owner_pin_hash) samePin = verifyPin(pin, current.owner_pin_hash);
-  if (samePin) errors.push('The owner PIN and the staff PIN must be different.');
+  if (samePin) errors.push('O PIN do dono e o da equipe precisam ser diferentes.');
+
+  const welcomeStamps = Number(body.welcomeStamps ?? 0);
+  if (!Number.isInteger(welcomeStamps) || welcomeStamps < 0 || welcomeStamps > 3) {
+    errors.push('Os carimbos de boas-vindas vão de 0 a 3.');
+  } else if (welcomeStamps >= stampsNeeded) {
+    errors.push('Os carimbos de boas-vindas precisam ser menos que o total do cartão.');
+  }
 
   let logo;
   if (body.logo) {
     const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(text(body.logo));
     const bytes = match && Buffer.from(match[1], 'base64');
     if (!bytes || bytes.length > MAX_LOGO_BYTES || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
-      errors.push('The logo could not be read. Try a smaller PNG or JPG.');
+      errors.push('Não consegui ler o logo. Tente um PNG ou JPG menor.');
     } else {
       logo = bytes;
     }
   }
 
-  const value = { name, reward, stampsNeeded, bgColor, accentColor, pin, logo, bonus, customerDetails, ownerPin };
+  const value = {
+    name, reward, stampsNeeded, bgColor, accentColor, pin, logo, bonus, customerDetails, ownerPin, welcomeStamps,
+  };
   return { errors, value };
+}
+
+// ---- Sales ----
+
+const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallback);
+
+// "15", "15.5" or "A$15.00" to cents. Empty stays empty; anything else is not a price.
+export function toCents(value) {
+  const cleaned = text(value).replace(/^(A\$|\$)\s*/i, '').replace(',', '.');
+  if (!cleaned) return null;
+  return /^\d{1,5}(\.\d{1,2})?$/.test(cleaned) ? Math.round(Number(cleaned) * 100) : NaN;
+}
+
+const LEAD_TEXT = {
+  name: 80, area: 40, address: 160, contact: 80, phone: 30, email: 120, current_program: 80, next_step: 200,
+};
+
+export function parseLead(body = {}) {
+  const errors = [];
+  const value = {};
+  for (const [field, max] of Object.entries(LEAD_TEXT)) {
+    value[field] = text(body[field]).slice(0, max);
+  }
+  if (!value.name) errors.push('Escreva o nome do café.');
+  if (value.email && !EMAIL.test(value.email)) errors.push('Esse e-mail parece errado.');
+  value.status = oneOf(body.status, LEAD_STATUSES, 'to_visit');
+  value.priority = oneOf(body.priority, PRIORITIES, 'B');
+  value.can_message = body.can_message ? 1 : 0;
+  for (const field of ['next_date', 'trial_ends']) {
+    value[field] = text(body[field]);
+    if (value[field] && !isDay(value[field])) errors.push('Uma das datas está errada.');
+  }
+  value.price_cents = toCents(body.price);
+  if (Number.isNaN(value.price_cents)) errors.push('Escreva o preço só com números, como 15 ou 15,50.');
+  return { errors, value };
+}
+
+export const PAYMENT_METHODS = ['transfer', 'card', 'cash', 'other'];
+
+export function parsePayment(body = {}, today) {
+  const errors = [];
+  const amountCents = toCents(body.amount);
+  const months = Number(body.months);
+  const paidOn = text(body.paid_on) || today;
+  if (!(amountCents > 0)) errors.push('Escreva quanto foi pago.');
+  if (!Number.isInteger(months) || months < 1 || months > 12) errors.push('Escolha de 1 a 12 meses.');
+  if (!isDay(paidOn)) errors.push('A data do pagamento está errada.');
+  const method = oneOf(body.method, PAYMENT_METHODS, 'transfer');
+  return { errors, value: { amountCents, months, method, paidOn } };
+}
+
+// The "get it for your café" form on the public site. "website" is a trap for bots.
+export function parseEnquiry(body = {}) {
+  const value = {
+    name: text(body.cafe).slice(0, 80),
+    contact: text(body.person).slice(0, 80),
+    email: text(body.email).slice(0, 120),
+    phone: text(body.phone).slice(0, 30),
+    area: text(body.area).slice(0, 40),
+    message: text(body.message).slice(0, 1000),
+  };
+  let error = '';
+  if (!value.name) error = 'Tell us the name of your café.';
+  else if (!value.contact) error = 'Tell us your name.';
+  else if (!value.email && !value.phone) error = 'Leave an email or a phone number so we can reply.';
+  else if (value.email && !EMAIL.test(value.email)) error = 'That email address does not look right.';
+  else if (value.phone && !/^[0-9+() -]{6,}$/.test(value.phone)) error = 'That phone number does not look right.';
+  return { error, value, bot: Boolean(text(body.website)) };
 }
