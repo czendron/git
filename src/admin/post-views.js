@@ -24,7 +24,9 @@ const shortDay = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: '2-dig
 const weekday = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'short' });
 const day = (value) => (value ? shortDay.format(asDate(value)) : '');
 const longDay = (value) => `${weekday.format(asDate(value)).replace('.', '')}, ${day(value)}`;
-const megabytes = (bytes) => `${(bytes / 1_048_576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
+const fileSize = (bytes) => (bytes < 1_048_576
+  ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+  : `${(bytes / 1_048_576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`);
 
 // What the founder has to do with a post today, if anything.
 export function postTask(post, today) {
@@ -104,7 +106,7 @@ export function createPostViews(config, { adminPage, backTo, select, copyButton 
     : item.mime.startsWith('video/')
       ? html`<video controls playsinline preload="metadata" src="${item.url}"></video>`
       : html`<img src="${item.url}" alt="${item.name}">`}
-  <span class="muted">${item.name} · ${megabytes(item.size)}</span>
+  <span class="muted">${item.name}<br>${fileSize(item.size)}</span>
   <span class="row">
     ${item.missing ? '' : html`<a class="btn btn-line btn-small" href="${item.url}?download=1">Baixar</a>`}
     <form method="post" action="/admin/posts/${post.id}/media/${item.id}/delete" data-confirm="Apagar este arquivo?">
@@ -145,7 +147,7 @@ ${posted.length ? html`<details class="panel">
   </form>
 </details>
 <a class="btn btn-line block" href="/admin/material">Folheto e placas para imprimir</a>
-${bytes ? html`<p class="hint">Arquivos dos posts no servidor: ${megabytes(bytes)}. Apague os antigos se o espaço apertar.</p>` : ''}`,
+${bytes ? html`<p class="hint">Arquivos dos posts no servidor: ${fileSize(bytes)}. Apague os antigos se o espaço apertar. Eles não vão na cópia de segurança.</p>` : ''}`,
       });
     },
 
