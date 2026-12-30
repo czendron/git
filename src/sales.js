@@ -105,6 +105,7 @@ export function salesStore({ get, all, run, transaction }) {
     leadByName: (name) => get('SELECT * FROM leads WHERE lower(name) = lower(?)', name),
     linkCafe: (leadId, cafeId) => run('UPDATE leads SET cafe_id = ? WHERE id = ?', cafeId, leadId),
     notes: (leadId) => all('SELECT * FROM lead_notes WHERE lead_id = ? ORDER BY created_at DESC, id DESC', leadId),
+    notesSince: (time) => all('SELECT * FROM lead_notes WHERE created_at >= ? ORDER BY created_at, id', time),
     deleteLead: (id) => run('DELETE FROM leads WHERE id = ?', id),
 
     // Adds the rows that aren't there yet (same name and area) and returns how many were new.

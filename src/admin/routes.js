@@ -14,6 +14,7 @@ import { parseCafeInput, parseLead, parsePayment } from '../validate.js';
 import { postTask } from './post-views.js';
 import { postRoutes } from './posts.js';
 import { createAdminViews, STATUS_LABELS } from './views.js';
+import { visitRoutes } from './visits.js';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -306,6 +307,7 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
   });
 
   postRoutes(app, { config, db, kit: views.kit, form, today });
+  visitRoutes(app, { config, db, kit: views.kit, today });
 
   // ---- Material to hand out ----
 

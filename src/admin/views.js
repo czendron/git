@@ -37,7 +37,14 @@ const day = (value) => (value ? shortDay.format(asDate(value)) : '');
 
 // Australian mobile "04.. ..." becomes the international form WhatsApp needs.
 const intlPhone = (phone) => phone.replace(/[^0-9+]/g, '').replace(/^\+/, '').replace(/^0/, '61');
-const firstName = (name) => name.trim().split(/\s+/)[0] || 'there';
+// "Kim, dona" → Kim; "Dr Lee" → Dr Lee; a role with no name → "there".
+const ROLE = /^(dono|dona|gerente|barista|atendente|owner|manager|staff)$/i;
+const TITLE = /^(mr|mrs|ms|miss|dr)\.?$/i;
+export function firstName(contact) {
+  const [first = '', second = ''] = contact.split(/[\s,;:()/]+/).filter(Boolean);
+  if (!first || ROLE.test(first)) return 'there';
+  return TITLE.test(first) && second ? `${first} ${second}` : first;
+}
 const mapsLink = (lead) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lead.name} ${lead.address || lead.area} Noosa QLD`)}`;
 
 export function createAdminViews(config) {
@@ -226,7 +233,7 @@ ${body}
 
   return {
     // Shared by the other admin screens.
-    kit: { adminPage, backTo, select, copyButton, missing },
+    kit: { adminPage, backTo, select, copyButton, missing, mapsLink },
     missing,
 
     login: (error) => page({
@@ -270,6 +277,7 @@ ${followUps.length || trialsEnding.length || overdue.length || posts.length ? ht
   <div><dt>Cafés que carimbaram</dt><dd data-kpi="activeCafes">${numbers.usage.activeCafes}</dd></div>
   <div><dt>Prêmios em 7 dias</dt><dd data-kpi="rewards">${numbers.usage.rewards}</dd></div>
 </dl>
+${counts.to_visit ? html`<a class="btn btn-ink block" href="/admin/visits">Modo visita: a rota de hoje</a>` : ''}
 <h2>Funil de vendas</h2>
 <nav class="chips" aria-label="Funil">${LEAD_STATUSES.map((status) => html`
   <a class="chip" href="/admin/sales?status=${status}">${STATUS_LABELS[status]} <b>${counts[status] ?? 0}</b></a>`)}</nav>
@@ -287,6 +295,7 @@ ${checks.some((check) => !check.ok) ? html`<section class="panel stack">
   <h1>Vendas</h1>
   <a class="btn btn-primary btn-small" href="/admin/sales/new">Novo café</a>
 </div>
+<a class="btn btn-ink block" href="/admin/visits">Modo visita: a rota de hoje</a>
 ${imported !== undefined ? html`<p class="toast" role="status">${imported} ${imported === 1 ? 'café novo importado' : 'cafés novos importados'}.</p>` : ''}
 <nav class="chips" aria-label="Filtro">
   <a class="chip" href="/admin/sales"${filter ? '' : raw(' aria-current="page"')}>Todos <b>${total}</b></a>

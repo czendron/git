@@ -415,3 +415,39 @@ test('posts go from the calendar to a ready file and caption', async () => {
   assert.equal(readdirSync(folder).length, 1);
   assert.equal(app.db.postMedia(second.id).length, 0);
 });
+
+test('visit mode lists cafés in street order and records each visit', async () => {
+  const other = await startApp();
+  try {
+    const admin = await other.admin();
+    const add = async (fields) => Number((await admin('/admin/sales/new', { form: { area: 'Noosaville', ...fields } }))
+      .location.split('/').pop());
+    const far = await add({ name: 'Far Cup', address: '248 Gympie Terrace, Noosaville QLD 4566' });
+    const near = await add({ name: 'Near Cup', address: 'Shop 4-6, 23/187 Gympie Terrace, Noosaville QLD 4566', priority: 'A' });
+    let page = (await admin('/admin/visits')).body;
+    assert.ok(page.indexOf('Near Cup') < page.indexOf('Far Cup'), 'walking order by street number');
+    assert.match(page, /google\.com\/maps\/dir\/\?api=1&amp;travelmode=walking/);
+
+    const visit = await admin(`/admin/visits/${near}`, {
+      form: { result: 'interested', note: 'Likes it', contact: 'Kim, dona', phone: '0400 000 000', can_message: 'on', area: 'Noosaville' },
+    });
+    assert.equal(visit.location, `/admin/visits?area=Noosaville&saved=${near}`);
+    const lead = other.db.lead(near);
+    assert.equal(lead.status, 'interested');
+    assert.equal(lead.can_message, 1);
+    assert.equal(lead.next_date, addDays(TODAY, 1));
+    // The greeting uses the name, not the role typed after it.
+    assert.match((await admin(`/admin/sales/${near}`)).body, /Hi Kim,(?!,)/);
+
+    // Not finding anyone keeps the café on the list for later, but off today's.
+    await admin(`/admin/visits/${far}`, { form: { result: 'closed' } });
+    assert.equal(other.db.lead(far).status, 'to_visit');
+    page = (await admin('/admin/visits')).body;
+    assert.match(page, /data-kpi="talked">1</);
+    assert.match(page, /data-kpi="interested">1</);
+    assert.match(page, /Nada para visitar/);
+    assert.equal((await other.browser()(`/admin/visits/${near}`, { form: { result: 'no' } })).status, 401);
+  } finally {
+    other.close();
+  }
+});
