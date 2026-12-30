@@ -57,6 +57,72 @@ document.getElementById('restore-form')?.addEventListener('submit', async (event
   }
 });
 
+// Post files go up one at a time, so one bad file doesn't stop the others.
+const mediaInput = document.getElementById('media-file');
+mediaInput?.addEventListener('change', async () => {
+  const status = document.getElementById('upload-status');
+  const files = [...mediaInput.files];
+  if (!files.length) return;
+  mediaInput.disabled = true;
+  const problems = [];
+  for (const [i, file] of files.entries()) {
+    status.textContent = `Enviando ${i + 1} de ${files.length}…`;
+    try {
+      const response = await fetch(mediaInput.dataset.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+        body: file,
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Não deu certo.');
+      }
+    } catch (failure) {
+      problems.push(`${file.name}: ${failure instanceof TypeError ? 'sem conexão.' : failure.message}`);
+    }
+  }
+  if (problems.length) window.alert(problems.join('\n'));
+  window.location.reload();
+});
+
+// Sharing from the phone takes two taps: the files are fetched first, because the
+// phone only opens the share sheet straight after a tap.
+const shareButton = document.querySelector('[data-share]');
+if (shareButton) {
+  const status = document.getElementById('share-status');
+  const items = JSON.parse(shareButton.dataset.share);
+  const byHand = 'Este aparelho não compartilha por aqui. Use "Baixar" no arquivo e "Copiar legenda".';
+  let ready = null;
+  shareButton.addEventListener('click', async () => {
+    if (ready) {
+      navigator.clipboard?.writeText(shareButton.dataset.caption).catch(() => {});
+      try {
+        await navigator.share({ files: ready });
+        status.textContent = 'Legenda copiada: no Instagram, é só colar.';
+      } catch (failure) {
+        if (failure.name !== 'AbortError') status.textContent = byHand;
+      }
+      return;
+    }
+    shareButton.disabled = true;
+    shareButton.textContent = 'Preparando…';
+    try {
+      const files = await Promise.all(items.map(async ({ url, name, type }) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('download');
+        return new File([await response.blob()], name, { type });
+      }));
+      if (!navigator.canShare?.({ files })) throw new Error('unsupported');
+      ready = files;
+      shareButton.textContent = 'Compartilhar agora';
+    } catch (failure) {
+      shareButton.textContent = 'Preparar para postar';
+      status.textContent = failure.message === 'unsupported' ? byHand : 'Não consegui baixar o arquivo. Tente de novo.';
+    }
+    shareButton.disabled = false;
+  });
+}
+
 // The PIN is stored hashed, so it can only be shown right after it is set.
 const pinNote = document.getElementById('pin-note');
 if (pinNote) {

@@ -52,7 +52,7 @@ export function createAdminViews(config) {
 
   const TABS = [
     ['home', '/admin', 'Início'], ['sales', '/admin/sales', 'Vendas'], ['cafes', '/admin/cafes', 'Cafés'],
-    ['material', '/admin/material', 'Material'], ['system', '/admin/system', 'Sistema'],
+    ['posts', '/admin/posts', 'Posts'], ['system', '/admin/system', 'Sistema'],
   ];
 
   const adminPage = ({ title, tab, body, wide = false, scripts = ['/admin.js'] }) => page({
@@ -98,8 +98,8 @@ ${body}
     return [
       ['Depois da visita', `${hi}, it's ${me} from ${brandName}. Great to chat at ${lead.name}. Here's how your card could look: ${lookUrl} ${out} Cheers, ${me}`],
       ['Voltar a falar', `${hi}, ${me} from ${brandName} here. Is there a quiet time this week for a 5-minute visit to ${lead.name}? ${out}`],
-      ['Começar o teste', `${hi}, the card for ${lead.name} is ready. I'll drop off the counter sign and show the team how to stamp. What time suits? Cheers, ${me}`],
-      ['Fim do teste', `${hi}, your free trial of ${brandName} at ${lead.name} ends soon. Happy to go through the numbers together. Would you like to keep it going? Cheers, ${me}`],
+      ['Começar o teste', `${hi}, the card for ${lead.name} is ready. I'll drop off the counter sign and show the team how to stamp. What time suits? ${out} Cheers, ${me}`],
+      ['Fim do teste', `${hi}, your free trial of ${brandName} at ${lead.name} ends soon. Happy to go through the numbers together. Would you like to keep it going? ${out} Cheers, ${me}`],
     ];
   };
 
@@ -218,7 +218,17 @@ ${body}
   </tbody>
 </table></div>`;
 
+  const missing = () => adminPage({
+    title: 'Não encontrado',
+    tab: 'home',
+    body: html`<p class="panel">Não achei essa ficha. <a href="/admin">Voltar ao início</a></p>`,
+  });
+
   return {
+    // Shared by the other admin screens.
+    kit: { adminPage, backTo, select, copyButton, missing },
+    missing,
+
     login: (error) => page({
       kind: 'tool admin',
       lang: 'pt-BR',
@@ -234,17 +244,11 @@ ${body}
 </main>`,
     }),
 
-    missing: () => adminPage({
-      title: 'Não encontrado',
-      tab: 'home',
-      body: html`<p class="panel">Não achei essa ficha. <a href="/admin">Voltar ao início</a></p>`,
-    }),
-
-    dashboard: ({ today, followUps, trialsEnding, overdue, numbers, counts, checks }) => adminPage({
+    dashboard: ({ today, followUps, trialsEnding, overdue, posts, numbers, counts, checks }) => adminPage({
       title: 'Início',
       tab: 'home',
       body: html`<h1>Início</h1>
-${followUps.length || trialsEnding.length || overdue.length ? html`<section class="panel stack todo-today">
+${followUps.length || trialsEnding.length || overdue.length || posts.length ? html`<section class="panel stack todo-today">
   <h2>Para fazer</h2>
   <ul class="plain">
     ${followUps.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: ${lead.next_step || 'acompanhar'}</a>
@@ -252,6 +256,8 @@ ${followUps.length || trialsEnding.length || overdue.length ? html`<section clas
     ${trialsEnding.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: teste acaba ${day(lead.trial_ends)}</a></li>`)}
     ${overdue.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: pagamento vencido</a>
       <span class="muted">pago até ${day(lead.paid_until)}</span></li>`)}
+    ${posts.map(({ post, task }) => html`<li><a href="/admin/posts/${post.id}"><b>Post</b>: ${post.title}</a>
+      <span class="muted">${task}</span></li>`)}
   </ul>
 </section>` : html`<p class="panel">Nada atrasado para hoje.</p>`}
 <dl class="stats">
@@ -394,10 +400,11 @@ ${error ? html`<p class="toast error" role="alert">${error}</p>` : ''}
 </details>
 <details class="panel">
   <summary>Apagar este café da lista</summary>
-  <form class="stack" method="post" action="/admin/sales/${lead.id}/delete" data-confirm="Apagar este café e as anotações dele?">
-    <p class="hint">Some a ficha, as anotações e os pagamentos. O cartão do café, se existir, continua em "Cafés".</p>
+  ${payments.length ? html`<p class="hint">Este café já pagou: a ficha fica guardada por causa dos impostos. Marque como "Agora não".</p>`
+    : html`<form class="stack" method="post" action="/admin/sales/${lead.id}/delete" data-confirm="Apagar este café e as anotações dele?">
+    <p class="hint">Some a ficha e as anotações. O cartão do café, se existir, continua em "Cafés".</p>
     <button class="btn btn-danger block">Apagar da lista</button>
-  </form>
+  </form>`}
 </details>`,
     }),
 
@@ -601,8 +608,9 @@ próprio computador e não funciona no celular do cliente. Falta o endereço pú
 
     material: ({ cafes, siteUrl }) => adminPage({
       title: 'Material',
-      tab: 'material',
-      body: html`<h1>Material</h1>
+      tab: 'posts',
+      body: html`${backTo('/admin/posts', 'Posts')}
+<h1>Material impresso</h1>
 <section class="panel stack">
   <h2>Folheto para deixar no café</h2>
   <p>Uma página A5 em inglês, com um QR para o dono testar o cartão no próprio celular.</p>

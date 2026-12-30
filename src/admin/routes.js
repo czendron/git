@@ -9,8 +9,10 @@ import { createLimiter, hashPin, readCookie, safeEqual } from '../auth.js';
 import { listBackups, saveCopy } from '../backup.js';
 import { leadRows, toCsv } from '../csv.js';
 import { addDays, addMonths } from '../dates.js';
-import { LEAD_STATUSES } from '../sales.js';
+import { LEAD_STATUSES, nextPeriodStart } from '../sales.js';
 import { parseCafeInput, parseLead, parsePayment } from '../validate.js';
+import { postTask } from './post-views.js';
+import { postRoutes } from './posts.js';
 import { createAdminViews, STATUS_LABELS } from './views.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -60,6 +62,7 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
       followUps: leads.filter((lead) => lead.status !== 'not_now' && lead.next_date && lead.next_date <= now),
       trialsEnding: leads.filter((lead) => lead.status === 'trial' && lead.trial_ends && lead.trial_ends <= addDays(now, 7)),
       overdue: customers.filter((lead) => lead.paid_until && lead.paid_until < now),
+      posts: db.listPosts().map((post) => ({ post, task: postTask(post, now) })).filter(({ task }) => task),
       numbers: {
         customers: customers.length,
         trials: counts.trial,
@@ -188,6 +191,10 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
   });
 
   app.post('/admin/sales/:lead/delete', (req, res) => {
+    // Money records have to be kept for tax, so a café that paid stays on the list.
+    if (db.payments(req.lead.id).length) {
+      return leadPage(req, res, { error: 'Este café tem pagamentos registrados. Marque como "Agora não" em vez de apagar.' });
+    }
     db.deleteLead(req.lead.id);
     res.redirect(303, '/admin/sales');
   });
@@ -200,10 +207,11 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
 
   app.get('/admin/sales/:lead/invoice', (req, res) => {
     const now = today();
-    const { paid_until: paid } = req.lead;
-    const periodStart = paid && paid >= now ? addDays(paid, 1) : now;
+    const periodStart = nextPeriodStart(req.lead, now);
+    // Paid in advance: due in a week, or when the free or paid time runs out if that is later.
+    const due = [addDays(now, 7), periodStart].sort().at(-1);
     res.send(views.invoice({
-      lead: req.lead, today: now, due: addDays(now, 7), periodStart, periodEnd: addDays(addMonths(periodStart, 1), -1),
+      lead: req.lead, today: now, due, periodStart, periodEnd: addDays(addMonths(periodStart, 1), -1),
     }));
   });
 
@@ -296,6 +304,8 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
     const url = `${baseUrl(req)}/c/${req.cafe.slug}`;
     res.send(views.poster(req.cafe, await qr(url), { localOnly: hostnameIsLocal(url) }));
   });
+
+  postRoutes(app, { config, db, kit: views.kit, form, today });
 
   // ---- Material to hand out ----
 

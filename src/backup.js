@@ -4,6 +4,22 @@ import path from 'node:path';
 import { dayKeys } from './dates.js';
 
 const DAILY = /^loyalty-(\d{4}-\d{2}-\d{2})\.db$/;
+// Made before a restore; kept a month in case the wrong file was chosen.
+const BEFORE_RESTORE = /^before-restore-(\d+)\.db$/;
+const MONTH = 30 * 24 * 60 * 60 * 1000;
+
+function dropOldRestoreCopies(folder, now) {
+  let names = [];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const made = BEFORE_RESTORE.exec(name)?.[1];
+    if (made && now - Number(made) > MONTH) rmSync(path.join(folder, name), { force: true });
+  }
+}
 
 // The days that have a copy, newest first.
 export function listBackups(folder) {
@@ -27,6 +43,7 @@ export function saveCopy(db, folder, name) {
 
 // Makes today's copy if there is none yet and deletes the ones past "keep".
 export function dailyBackup(db, folder, { timeZone, keep = 14, now = Date.now() }) {
+  dropOldRestoreCopies(folder, now);
   const today = dayKeys(timeZone)(now);
   if (listBackups(folder).includes(today)) return null;
   const file = saveCopy(db, folder, `loyalty-${today}.db`);

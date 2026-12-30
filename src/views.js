@@ -276,7 +276,7 @@ ${card.customer_name
 <p>${brandName} is run by ${businessName || 'its founder in Noosa, Queensland'}${abn ? `, ABN ${abn}` : ''} (“we”).
 We provide digital stamp cards to cafés. ${privacyEmail
     ? html`Contact us about your information at <a href="mailto:${privacyEmail}">${privacyEmail}</a>.`
-    : 'To ask about your information, use the contact on our home page or ask at the café.'}</p>
+    : 'To ask about your information, ask at the café where you use your card and they will pass your request to us.'}</p>
 
 <h2>What we keep</h2>
 <ul>
@@ -285,7 +285,7 @@ We provide digital stamp cards to cafés. ${privacyEmail
   <li><b>Cookies:</b> one per café remembers your card, for up to 400 days after you last opened it. Staff and café owners get a login cookie. We use no advertising or analytics cookies.</li>
   <li><b>Technical data:</b> our server briefly uses your IP address to stop abuse. Our hosting provider may keep technical logs.</li>
   <li><b>Camera:</b> café staff use a camera to read card codes. The video stays on their device, is not recorded and is not sent to us.</li>
-  <li><b>Cafés that contact us or use our service:</b> the café's name and address, the contact details you give us, our notes of our conversations, and payment records.</li>
+  <li><b>Cafés and their contacts:</b> cafés we visit or plan to visit, cafés that contact us through our site, and cafés that use our service. We keep the café's name, suburb and address, a contact person's name, phone and email, the loyalty card you use now, whether you are happy for us to message you, notes of our conversations and, for customers, payment records. Some business details come from public sources. Only we can see these.</li>
 </ul>
 
 <h2>Why</h2>
@@ -304,7 +304,8 @@ We provide digital stamp cards to cafés. ${privacyEmail
 <p>We use secure (HTTPS) connections and store PINs in scrambled form. No system is perfectly secure. Your card link works like a key, so keep it to yourself. If a data breach is likely to cause serious harm, we will tell the café and the affected people we can contact.</p>
 
 <h2>How long we keep it</h2>
-<p>Card records are kept while the café uses our service, then deleted. Backup copies are kept for up to ${backupKeep} days.</p>
+<p>Card records are kept while the café uses our service and deleted within 30 days after it stops. Our server keeps daily backup copies for up to ${backupKeep} days. We may keep other backup copies, which we delete within 30 days. If we ever restore a backup, information removed after that copy was made could return until we remove it again.</p>
+<p>Details of cafés that are not customers are kept for up to 12 months after our last contact, or until they ask us to delete them. Payment records are kept for at least 5 years, as tax law requires.</p>
 
 <h2>Your choices</h2>
 <ul>
@@ -332,7 +333,7 @@ ${error && html`<p class="toast error" role="alert">${error}</p>`}
   <label><span>Anything we should know? <span class="hint">optional</span></span>
     <textarea name="message" maxlength="1000" rows="3">${values.message}</textarea></label>
   <label class="trap" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
-  <p class="hint">We use these details only to reply about ${brandName}. <a href="/privacy">Privacy</a></p>
+  <p class="hint">We use these details to reply to you about ${brandName} and, if you join, to run your account. <a href="/privacy">Privacy</a></p>
   <button class="btn btn-primary btn-big block">Send</button>
 </form>`),
 

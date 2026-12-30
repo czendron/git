@@ -1,5 +1,6 @@
 import { MAX_BONUS_LEVELS, MAX_BONUS_STAMPS, MAX_STAMPS, MIN_STAMPS } from '../public/shared.js';
 import { verifyPin } from './auth.js';
+import { POST_FORMATS } from './content.js';
 import { isDay } from './dates.js';
 import { LEAD_STATUSES, PRIORITIES } from './sales.js';
 
@@ -124,6 +125,22 @@ export function parseLead(body = {}) {
   }
   value.price_cents = toCents(body.price);
   if (Number.isNaN(value.price_cents)) errors.push('Escreva o preço só com números, como 15 ou 15,50.');
+  return { errors, value };
+}
+
+// Browsers send text boxes with Windows line breaks.
+const lines = (value) => text(value).replace(/\r\n?/g, '\n');
+
+const POST_TEXT = { number: 10, title: 120, caption: 3000, hashtags: 300, notes: 5000 };
+
+export function parsePost(body = {}) {
+  const errors = [];
+  const value = {};
+  for (const [field, max] of Object.entries(POST_TEXT)) value[field] = lines(body[field]).slice(0, max);
+  value.format = oneOf(body.format, POST_FORMATS, 'reel');
+  value.day = text(body.day);
+  if (!value.title) errors.push('Dê um título ao post.');
+  if (value.day && !isDay(value.day)) errors.push('A data está errada.');
   return { errors, value };
 }
 

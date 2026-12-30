@@ -1,4 +1,5 @@
 // Just enough CSV for moving the café list in and out of a spreadsheet.
+import { isDay } from './dates.js';
 
 export function parseCsv(input) {
   const text = input.replace(/^\uFEFF/, '');
@@ -66,6 +67,42 @@ const ALIASES = {
 };
 const NOTE_LABELS = { horario_listado_a_conferir: 'Horário listado (conferir): ', fonte: 'Fonte: ' };
 const UNKNOWN = /^(não confirmado|nao confirmado|unknown)?$/i;
+
+// The content calendar, exported from a spreadsheet.
+const POST_ALIASES = {
+  number: ['numero', 'number', 'n', '#'],
+  day: ['data', 'date', 'dia'],
+  format: ['formato', 'format'],
+  title: ['titulo', 'title', 'tema'],
+  caption: ['legenda', 'caption'],
+  hashtags: ['hashtags'],
+  notes: ['roteiro', 'notes', 'notas'],
+  status: ['situacao', 'status'],
+};
+const toDay = (value) => {
+  const brazilian = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const iso = brazilian ? `${brazilian[3]}-${brazilian[2].padStart(2, '0')}-${brazilian[1].padStart(2, '0')}` : value;
+  return isDay(iso) ? iso : '';
+};
+const FORMAT_WORDS = [[/reel|v[ií]deo/i, 'reel'], [/carross?el|carousel/i, 'carousel'], [/stor/i, 'story'], [/foto|photo|imagem|post/i, 'photo']];
+const STATUS_WORDS = [[/^(aprovad|approved)/i, 'approved'], [/^(publicad|posted)/i, 'posted'], [/^(ideia|idea)/i, 'idea']];
+const word = (value, list, fallback) => list.find(([pattern]) => pattern.test(value))?.[1] ?? fallback;
+
+export function postRows(input) {
+  return parseCsv(input).map((row) => {
+    const pick = (field) => POST_ALIASES[field].map((key) => row[key]).find(Boolean) ?? '';
+    return {
+      number: pick('number').slice(0, 10),
+      day: toDay(pick('day')),
+      format: word(pick('format'), FORMAT_WORDS, 'photo'),
+      title: pick('title').slice(0, 120),
+      caption: pick('caption').slice(0, 3000),
+      hashtags: pick('hashtags').slice(0, 300),
+      notes: pick('notes').slice(0, 5000),
+      status: word(pick('status'), STATUS_WORDS, 'draft'),
+    };
+  }).filter((post) => post.title);
+}
 
 export function leadRows(input) {
   return parseCsv(input).map((row) => {

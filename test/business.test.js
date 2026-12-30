@@ -332,3 +332,86 @@ test('month arithmetic stays on real dates', () => {
   assert.equal(addMonths('2027-11-15', 3), '2028-02-15');
   assert.equal(addDays('2027-12-31', 1), '2028-01-01');
 });
+
+test('the free trial is never billed', async () => {
+  const admin = await app.admin();
+  const trialEnd = addDays(TODAY, 20);
+  const id = await addLead(admin, { name: 'Trial Place', status: 'trial', trial_ends: trialEnd, price: '37' });
+  const invoice = (await admin(`/admin/sales/${id}/invoice`)).body;
+  const english = (day) => new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
+    .format(new Date(`${day}T00:00:00Z`));
+  assert.ok(invoice.includes(`${english(addDays(trialEnd, 1))} to`), 'period starts after the trial');
+  await admin(`/admin/sales/${id}/payment`, { form: { amount: '37', months: '1' } });
+  assert.equal(app.db.payments(id)[0].period_start, addDays(trialEnd, 1));
+  // A café with money on record is kept, for the tax records.
+  assert.equal((await admin(`/admin/sales/${id}/delete`, { method: 'POST' })).status, 400);
+  assert.ok(app.db.lead(id));
+});
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(40, 2)]);
+const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(40, 3)]);
+const upload = (session, post, bytes, name) => session(`/admin/posts/${post}/media`, {
+  body: bytes, headers: { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+});
+
+test('posts go from the calendar to a ready file and caption', async () => {
+  const admin = await app.admin();
+  const calendar = [
+    'numero,data,formato,titulo,legenda,hashtags,roteiro,situacao',
+    `1,${TODAY},Reel,Cartão sem cartão,"Digital cards for [NOME].\nSay hi.",#noosa #cafes,"Gancho: carimbo",aprovado`,
+    '2,13/01/2027,Carrossel,Três passos,Three steps,#a #b #c #d #e #f,,',
+  ].join('\n');
+  const imported = await admin('/admin/posts/import', { form: { csv: calendar } });
+  assert.equal(imported.location, '/admin/posts?imported=2');
+  assert.equal((await admin('/admin/posts/import', { form: { csv: calendar } })).location, '/admin/posts?imported=0');
+  const [first, second] = app.db.listPosts();
+  assert.equal(second.day, '2027-01-13');
+
+  // The dashboard says what to post today, and the brand name fills the caption.
+  assert.match((await admin('/admin')).body, /Postar hoje/);
+  let page = (await admin(`/admin/posts/${first.id}`)).body;
+  assert.match(page, /Digital cards for Test Brand/);
+  assert.match(page, /Falta o vídeo do Reel/);
+  assert.match((await admin(`/admin/posts/${second.id}`)).body, /São 6 hashtags/);
+
+  // Only real images and videos are kept, whatever their name says.
+  assert.equal((await upload(admin, first.id, Buffer.from('<script>alert(1)</script>'), 'x.mp4')).status, 400);
+  assert.equal((await upload(admin, first.id, HEIC, 'foto.heic')).status, 400);
+  assert.equal((await upload(admin, first.id, MP4, 'clip final.mp4')).status, 201);
+  const [video] = app.db.postMedia(first.id);
+  const file = await admin(`/admin/posts/${first.id}/media/${video.id}?download=1`);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-type'), 'video/mp4');
+  assert.equal(file.headers.get('content-disposition'), 'attachment; filename="post-1.mp4"');
+  assert.match(file.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(file.bytes, MP4);
+  page = (await admin(`/admin/posts/${first.id}`)).body;
+  assert.doesNotMatch(page, /Falta o vídeo/);
+  assert.match(page, /Preparar para postar/);
+
+  // Carousel slides follow their file names.
+  for (const name of ['slide-10.png', 'slide-2.png']) assert.equal((await upload(admin, second.id, PNG, name)).status, 201);
+  assert.deepEqual(app.db.postMedia(second.id).map((item) => item.original), ['slide-2.png', 'slide-10.png']);
+  // A file can't be read through another post.
+  assert.equal((await admin(`/admin/posts/${second.id}/media/${video.id}`)).status, 404);
+
+  // Nobody without the password gets near them.
+  const visitor = app.browser();
+  assert.equal((await visitor(`/admin/posts/${first.id}/media/${video.id}`)).status, 302);
+  assert.equal((await upload(visitor, first.id, PNG, 'a.png')).status, 401);
+
+  const status = (value, more) => admin(`/admin/posts/${first.id}/status`, { form: { status: value, ...more } });
+  assert.equal((await status('posted', { link: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await status('posted', { link: 'https://www.instagram.com/p/abc/' })).status, 303);
+  await admin(`/admin/posts/${first.id}/results`, { form: { views: '120', talks: '2' } });
+  assert.equal(app.db.post(first.id).talks, 2);
+  assert.doesNotMatch((await admin('/admin')).body, /Postar hoje/);
+
+  // Deleting the post removes its files from disk too.
+  const folder = path.join(app.dataDir, 'media');
+  assert.equal(readdirSync(folder).length, 3);
+  await admin(`/admin/posts/${second.id}/delete`, { method: 'POST' });
+  assert.equal(readdirSync(folder).length, 1);
+  assert.equal(app.db.postMedia(second.id).length, 0);
+});

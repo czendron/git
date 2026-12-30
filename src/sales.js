@@ -57,6 +57,12 @@ const DEFAULTS = {
   current_program: '', next_step: '', next_date: '', can_message: 0, price_cents: null, trial_ends: '',
 };
 
+// The first day not already covered by a payment or by the free trial.
+export function nextPeriodStart(lead, from) {
+  const covered = [lead.paid_until, lead.trial_ends].filter((day) => day && day >= from).sort().at(-1);
+  return covered ? addDays(covered, 1) : from;
+}
+
 export function salesStore({ get, all, run, transaction }) {
   const lead = (id) => get('SELECT * FROM leads WHERE id = ?', id);
 
@@ -117,11 +123,10 @@ export function salesStore({ get, all, run, transaction }) {
       });
     },
 
-    // Each payment covers the months after whatever is already paid.
+    // Each payment covers the months after the free trial and whatever is already paid.
     addPayment(leadId, { amountCents, months, method, paidOn }) {
       return transaction(() => {
-        const current = lead(leadId);
-        const after = current.paid_until && current.paid_until >= paidOn ? addDays(current.paid_until, 1) : paidOn;
+        const after = nextPeriodStart(lead(leadId), paidOn);
         const end = addDays(addMonths(after, months), -1);
         const { lastInsertRowid } = run(
           `INSERT INTO payments (lead_id, amount_cents, method, period_start, period_end, paid_on, created_at)

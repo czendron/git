@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { addDays, addMonths, dayKeys } from './dates.js';
+import { CONTENT_SCHEMA, contentStore } from './content.js';
 import { SALES_SCHEMA, salesStore } from './sales.js';
 
 const SCHEMA = `
@@ -89,7 +90,8 @@ const toCafe = (row) => row && { ...row, bonus: JSON.parse(row.bonus_levels) };
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const UNDO_WINDOW_MS = 10 * 60 * 1000;
 // Everything in a backup, parents before children.
-const BACKUP_TABLES = ['cafes', 'cards', 'events', 'bonus_rewards', 'leads', 'lead_notes', 'payments', 'retired_slugs'];
+const BACKUP_TABLES = ['cafes', 'cards', 'events', 'bonus_rewards', 'leads', 'lead_notes', 'payments', 'retired_slugs',
+  'posts', 'post_media'];
 
 export function slugify(name) {
   const slug = name
@@ -108,6 +110,7 @@ export function openDb(filename) {
   const db = new DatabaseSync(filename);
   db.exec(SCHEMA);
   db.exec(SALES_SCHEMA);
+  db.exec(CONTENT_SCHEMA);
   addMissingColumns(db);
 
   const get = (sql, ...params) => db.prepare(sql).get(...params);
@@ -159,6 +162,7 @@ export function openDb(filename) {
 
   return {
     ...salesStore({ get, all, run, transaction }),
+    ...contentStore({ get, all, run, transaction }),
     close: () => db.close(),
     ping: () => get('SELECT 1 AS ok'),
     // A consistent copy of the whole database, safe to take while the server runs.
