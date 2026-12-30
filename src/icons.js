@@ -18,6 +18,10 @@ export const stamp = (index) => svg('mark', '0 0 48 48',
   '<path class="line" d="M29.5 23h1.6a3.3 3.3 0 0 1 0 6.6h-2"/>' +
   '<path class="line" d="M19.5 18c-1.5-1.7 1.5-3 0-4.7M25.5 18c-1.5-1.7 1.5-3 0-4.7"/>');
 
+// The big stamp behind the home page demo.
+export const bigStamp = svg('big-stamp', '0 0 48 48',
+  `<path class="disc" d="${DISCS[1]}"/><circle class="ring" cx="24" cy="24" r="19.5"/>`);
+
 export const gift = svg('gift', '0 0 48 48',
   '<path d="M10 18h28v7H10zM13 25h22v13H13zM24 18v20"/>' +
   '<path d="M24 18c-2-6-10-8-10-3.5 0 2.5 5 3.5 10 3.5zm0 0c2-6 10-8 10-3.5 0 2.5-5 3.5-10 3.5z"/>');

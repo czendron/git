@@ -48,7 +48,7 @@ function show(data) {
   $('bonus-actions').replaceChildren(...card.ready.map(({ id, reward }) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'btn btn-sun btn-big block';
+    button.className = 'btn btn-reward btn-big block';
     button.dataset.bonus = id;
     button.textContent = `Redeem: ${reward}`;
     return button;

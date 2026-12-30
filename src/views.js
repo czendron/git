@@ -10,8 +10,25 @@ const REWARD_IDEAS = ['a free coffee', 'a free pastry', 'a free drink'];
 
 const DEMO_CAFE = {
   name: 'Your Café', reward: 'a free coffee', stamps_needed: 8,
-  bg_color: '#ffffff', accent_color: '#2a3fd6', has_logo: false,
+  bg_color: '#1c3d31', accent_color: '#ff5a1f', has_logo: false,
 };
+
+// Drawn cup, shown at once. Phones that can draw 3D swap it for the real thing.
+const CUP_SHAPE = 'M29 24h58l-6.5 85a8 8 0 0 1-8 7H43.500a8 8 0 0 1-8-7z';
+const CUP_DRAWING = raw(`<svg class="cup-flat" viewBox="0 0 120 130" aria-hidden="true" focusable="false">
+  <ellipse class="saucer" cx="58" cy="119" rx="46" ry="8"/>
+  <path class="handle" d="M85 47c24-3 25 37-3 41"/>
+  <clipPath id="cup-inside"><path d="${CUP_SHAPE}"/></clipPath>
+  <g clip-path="url(#cup-inside)"><g class="pour">
+    <rect class="coffee" x="20" y="34" width="80" height="90"/><rect class="foam" x="20" y="27" width="80" height="11"/>
+  </g></g>
+  <path class="glass" d="${CUP_SHAPE}"/>
+</svg>`);
+
+const cupStage = (needed, stamps, module) => html`<div class="cup${stamps >= needed ? ' full' : ''}"
+    style="--level:${Math.min(stamps / needed, 1)}"${module ? html` data-module="${module}"` : ''}>
+  ${module ? html`<canvas class="cup-3d" aria-hidden="true"></canvas>` : ''}${CUP_DRAWING}
+</div>`;
 
 const icon = (name) => raw(icons[name]);
 const hiddenIf = (condition) => (condition ? raw(' hidden') : '');
@@ -42,12 +59,16 @@ const levelRows = (levels, total) => html`<ul class="levels"${hiddenIf(!levels.l
     <span class="prize">${level.reward}</span><span class="count">${total % level.stamps} of ${level.stamps}</span><span class="bar"></span>
   </li>`)}</ul>`;
 
+// "cup" adds the coffee cup: 'drawn', or the address of the 3D module.
 function loyaltyCard(cafe, stamps, {
-  heading = 'h2', forStaff = false, allSlots = false, placeholderLogo = false, total = stamps, ready = [],
+  heading = 'h2', forStaff = false, allSlots = false, placeholderLogo = false, total = stamps, ready = [], cup = null,
+  levels = true,
 } = {}) {
   const tag = raw(heading);
-  return html`<section class="card" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}"
-    data-needed="${cafe.stamps_needed}" data-reward="${cafe.reward}">
+  const grid = stampGrid(cafe.stamps_needed, stamps, { allSlots });
+  const status = html`<p class="card-status" role="status">${statusText(cafe.stamps_needed, cafe.reward, stamps, { forStaff })}</p>`;
+  return html`<section class="card${cup ? ' with-cup' : ''}" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}"
+    data-needed="${cafe.stamps_needed}" data-reward="${cafe.reward}" data-stamps="${stamps}">
   <header class="card-head">
     ${badge(cafe, { placeholder: placeholderLogo })}
     <div>
@@ -55,10 +76,9 @@ function loyaltyCard(cafe, stamps, {
       <p class="card-tagline">${tagline(cafe.stamps_needed, cafe.reward)}</p>
     </div>
   </header>
-  ${stampGrid(cafe.stamps_needed, stamps, { allSlots })}
-  <p class="card-status" role="status">${statusText(cafe.stamps_needed, cafe.reward, stamps, { forStaff })}</p>
+  ${cup ? [cupStage(cafe.stamps_needed, stamps, cup === 'drawn' ? null : cup), status, grid] : [grid, status]}
   <ul class="prizes-ready"${hiddenIf(!ready.length)}>${ready.map((reward) => html`<li>${readyText(reward, { forStaff })}</li>`)}</ul>
-  ${levelRows(cafe.bonus ?? [], total)}
+  ${levels ? levelRows(cafe.bonus ?? [], total) : ''}
 </section>`;
 }
 
@@ -108,7 +128,7 @@ function cafeForm(cafe, newPin) {
   return html`<div class="builder">
 <div class="preview" id="preview">
   <p class="hint">Preview</p>
-  ${loyaltyCard(values, 3, { allSlots: true })}
+  ${loyaltyCard(values, 3, { allSlots: true, cup: 'drawn' })}
 </div>
 <form id="cafe-form" class="panel stack" data-action="${cafe ? `/admin/cafes/${cafe.slug}` : '/admin/cafes'}">
   <label>Café name <input name="name" required maxlength="50" autocomplete="off" value="${values.name}"></label>
@@ -174,7 +194,9 @@ function cafeForm(cafe, newPin) {
 </div>`;
 }
 
-export function createViews({ brandName = 'Stamp Card', contactUrl = '', timeZone = 'Australia/Brisbane' } = {}) {
+export function createViews({
+  brandName = 'Stamp Card', contactUrl = '', timeZone = 'Australia/Brisbane', cupModule = 'drawn',
+} = {}) {
   const shortDate = new Intl.DateTimeFormat('en-AU', { timeZone, day: 'numeric', month: 'short' });
 
   function page({ title, body, kind, scripts = [], themeColor, description }) {
@@ -188,8 +210,7 @@ ${description && html`<meta name="description" content="${description}">`}
 ${themeColor && html`<meta name="theme-color" content="${themeColor}">`}
 <title>${title}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/gabarito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 ${scripts.map((src) => (src.startsWith('/vendor/')
     ? html`<script src="${src}" defer></script>`
@@ -215,86 +236,102 @@ ${body}
       description: 'Digital stamp cards for cafés in Noosa. Customers scan a sign on the counter. No app to download.',
       scripts: ['/home.js'],
       body: html`
-<div class="hero">
-  <header class="top">${brand('/')}${contact('btn btn-sun btn-small')}</header>
-  <div class="hero-grid">
-    <div>
-      <h1>The coffee card that never gets lost</h1>
-      <p class="lede">Your customers scan a sign on the counter and the card opens on their phone. No app to download, no form to fill in.</p>
-      <div class="hero-actions">
-        ${contact('btn btn-sun')}
-        <a class="btn btn-ghost" href="#how">See how it works</a>
-      </div>
-    </div>
-    <div class="demo" id="demo">
-      ${loyaltyCard(DEMO_CAFE, 3, { placeholderLogo: true })}
-      <button class="btn btn-sun btn-big block" id="demo-stamp" type="button">Add a stamp</button>
-      <p class="demo-hint">Have a go. This is what your customer sees.</p>
-    </div>
-  </div>
-</div>
+<header class="wrap top site-nav">
+  ${brand('/')}
+  <nav aria-label="Page"><a href="#how">How it works</a><a href="#questions">Questions</a></nav>
+  ${contact('btn btn-ink btn-small')}
+</header>
 <main>
-  <section class="band" id="how">
-    <h2>How it works</h2>
-    <ol class="steps">
-      <li>
-        <div class="art" aria-hidden="true"><span class="mini-sign">${icon('miniQr')}Scan me</span></div>
-        <b class="step-num">1</b>
-        <h3>A sign goes on your counter</h3>
-        <p>It carries your logo, your colours and your own QR code.</p>
-      </li>
-      <li>
-        <div class="art" aria-hidden="true"><span class="mini-phone">${Array.from({ length: 9 }, (_, i) => html`<i class="${i < 4 ? 'on' : ''}"></i>`)}</span></div>
-        <b class="step-num">2</b>
-        <h3>Customers scan it once</h3>
-        <p>Their card opens in the phone's browser and stays there for next time.</p>
-      </li>
-      <li>
-        <div class="art" aria-hidden="true"><span class="mini-staff"><b>+1 stamp</b><i>+2</i><i>+3</i></span></div>
-        <b class="step-num">3</b>
-        <h3>Your team taps to stamp</h3>
-        <p>Scan the customer's card, tap +1. Any phone or tablet with a camera works.</p>
-      </li>
-    </ol>
-  </section>
-  <section class="band">
-    <h2>What changes from paper</h2>
-    <table class="compare">
-      <thead><tr><th scope="col">Paper card</th><th scope="col">${brandName}</th></tr></thead>
-      <tbody>
-        <tr><td>Gets left at home</td><td>Sits on the phone they already carry</td></tr>
-        <tr><td>You can't tell who comes back</td><td>You see cards, stamps, rewards and repeat visits</td></tr>
-        <tr><td>A new offer means new cards</td><td>Change the reward once and every card updates</td></tr>
-        <tr><td>Anyone with a pen can add a tick</td><td>Only your team can stamp, using a PIN</td></tr>
-      </tbody>
-    </table>
-  </section>
-  <section class="band">
-    <div class="panel setup">
-      <h2>We set it up at your counter</h2>
-      <div class="stack">
-        <ul class="ticks">
-          <li>${icon('check')}Your logo and colours on the card</li>
-          <li>${icon('check')}A sign with your QR code, ready for the counter</li>
-          <li>${icon('check')}A quick walk-through with your team</li>
-        </ul>
-        ${contact('btn btn-primary')}
+<section class="wrap hero">
+  <div>
+    <h1>Turn coffees into regulars.</h1>
+    <p class="lede">${brandName} puts your stamp card on your customers’ phones. They scan once, your team taps to stamp, and you see how many come back.</p>
+    <div class="hero-actions">
+      ${contact('btn btn-primary btn-big')}
+      <a class="textlink" href="#how">See how it works</a>
+    </div>
+    <p class="hero-fine">No app to download. No new hardware.</p>
+  </div>
+  <div class="visual" id="demo">
+    ${icon('bigStamp')}
+    <div class="phone">
+      <span class="island" aria-hidden="true"></span>
+      <div class="screen">
+        ${loyaltyCard(DEMO_CAFE, 5, { placeholderLogo: true, cup: cupModule })}
+        <div class="stub" aria-hidden="true">${icon('miniQr')}<div><p class="code">K7P2QD</p><p class="muted">Show this at the counter</p></div></div>
       </div>
     </div>
-  </section>
-  <section class="band faq">
-    <h2>Common questions</h2>
-    <details><summary>Do customers need to download an app?</summary>
-      <p>No. The card opens in the browser on their phone.</p></details>
-    <details><summary>What does my team need?</summary>
-      <p>A phone or tablet with a camera and internet. If the camera won't read a card, they type its six-character code.</p></details>
-    <details><summary>What if a customer changes phones?</summary>
-      <p>They start a new card on the new phone, and your team can add the stamps they had.</p></details>
-    <details><summary>What do you keep about my customers?</summary>
-      <p>A random code, the number of stamps and the dates. If your café adds the optional customer list, customers can also choose to share their name and email.</p></details>
-  </section>
+    <p class="demo-note" id="demo-note" role="status" hidden></p>
+    <button class="btn btn-ink btn-big" id="demo-stamp" type="button">Add a stamp</button>
+    <p class="demo-hint">Have a go. You can spin the cup too.</p>
+  </div>
+</section>
+<section class="wrap how" id="how">
+  <h2>How it works</h2>
+  <div class="features">
+    <article class="feature feature-brand">
+      <h3>Customers scan once</h3>
+      <p>A sign on your counter opens their card in the phone’s browser.</p>
+      <div class="shot" aria-hidden="true"><div class="mock-sign">
+        <span class="mock-badge">YC</span><b>Your Café</b><p>Scan for your stamp card</p>${icon('miniQr')}
+      </div></div>
+    </article>
+    <article class="feature feature-ink">
+      <h3>Your team taps +1</h3>
+      <p>Scan the customer’s phone and tap. Undo if you slip.</p>
+      <div class="shot" aria-hidden="true"><div class="mock-app">
+        <p class="mock-ok">Stamp added<u>Undo</u></p>
+        <div class="card" style="${themeVars(DEMO_CAFE.bg_color, DEMO_CAFE.accent_color, 8)}">${stampGrid(8, 6)}</div>
+        <p class="mock-key">+1 stamp</p>
+        <p class="mock-keys"><span>+2 stamps</span><span>+3 stamps</span></p>
+      </div></div>
+    </article>
+    <article class="feature feature-soft">
+      <h3>You see how many come back</h3>
+      <p>Stamps, rewards and return visits in one place.</p>
+      <div class="shot" aria-hidden="true"><div class="mock-dash">
+        <p class="mock-head"><span class="mock-badge">YC</span>Your Café<small>Example</small></p>
+        <p class="mock-tile"><span>Stamps today</span><b>24</b></p>
+        <p class="mock-tile"><span>Cards</span><b>80</b></p>
+        <p class="mock-tile"><span>Rewards given</span><b>6</b></p>
+        <p class="mock-tile"><span>Came back another day</span><b>31</b></p>
+      </div></div>
+    </article>
+  </div>
+</section>
+<section class="wrap section">
+  <h2>What changes from paper</h2>
+  <table class="compare">
+    <thead><tr><th scope="col">Paper card</th><th scope="col">${brandName}</th></tr></thead>
+    <tbody>
+      <tr><td>Gets left at home</td><td>Sits on the phone they already carry</td></tr>
+      <tr><td>You can't tell who comes back</td><td>You see cards, stamps, rewards and repeat visits</td></tr>
+      <tr><td>A new offer means new cards</td><td>Change the reward once and every card updates</td></tr>
+      <tr><td>Anyone with a pen can add a tick</td><td>Only your team can stamp, using a PIN</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="wrap section">
+  <div class="promo">
+    ${icon('bigStamp')}
+    <h2>We set it up at your counter.</h2>
+    <p>Your logo, your colours and a sign with your QR code. We bring it to your café and show your team.</p>
+    ${contact('btn btn-primary btn-big')}
+  </div>
+</section>
+<section class="wrap section faq" id="questions">
+  <h2>Common questions</h2>
+  <details><summary>Do customers need to download an app?</summary>
+    <p>No. The card opens in the browser on their phone.</p></details>
+  <details><summary>What does my team need?</summary>
+    <p>A phone or tablet with a camera and internet. If the camera won't read a card, they type its six-character code.</p></details>
+  <details><summary>What if a customer changes phones?</summary>
+    <p>They start a new card on the new phone, and your team can add the stamps they had.</p></details>
+  <details><summary>What do you keep about my customers?</summary>
+    <p>A random code, the number of stamps and the dates. If your café adds the optional customer list, customers can also choose to share their name and email.</p></details>
+</section>
 </main>
-<footer class="site-foot"><span>${brandName} · Noosa, Queensland</span><span>No name or email needed to get a card.</span></footer>`,
+<footer class="wrap site-foot">${brand('/')}<span>Noosa, Queensland</span><span>No name or email needed to get a card.</span></footer>`,
     }),
 
     message: (title, text, back) => page({
@@ -310,7 +347,7 @@ ${back && html`<a class="back" href="${back}">${icon('back')}Back</a>`}</section
       themeColor: cafe.bg_color,
       scripts: ['/landing.js'],
       body: html`<main>
-${loyaltyCard(cafe, 0, { heading: 'h1' })}
+${loyaltyCard(cafe, 0, { heading: 'h1', cup: cupModule })}
 <form class="get" method="post" action="/c/${cafe.slug}/cards">
   <button class="btn btn-ink btn-big block">Get my stamp card</button>
 </form>
@@ -329,13 +366,19 @@ A cookie remembers your card on this phone.</p>
       body: html`<main>
 <div class="ticket" id="live-card" data-token="${card.token}" data-total="${card.total}"
   data-state="${card.stamps}:${card.total}:${ready.length}">
-  ${loyaltyCard(cafe, card.stamps, { heading: 'h1', total: card.total, ready: ready.map((bonus) => bonus.reward) })}
+  ${loyaltyCard(cafe, card.stamps, {
+    heading: 'h1', ready: ready.map((bonus) => bonus.reward), cup: cupModule, levels: false,
+  })}
   <section class="stub">
     ${raw(qrSvg)}
     <p class="code">${card.code}</p>
     <p class="muted">Show this to staff to get a stamp</p>
   </section>
 </div>
+${cafe.bonus.length ? html`<section class="card rewards" style="${themeVars(cafe.bg_color, cafe.accent_color, cafe.stamps_needed)}">
+  <h2>Bigger rewards</h2>
+  ${levelRows(cafe.bonus, card.total)}
+</section>` : ''}
 <p class="fine">To find your card again, scan the sign on the counter with this phone.</p>
 ${card.customer_name
     ? html`<form class="fine" method="post" action="/card/${card.token}/details/remove">Your details are saved with ${cafe.name}.
@@ -415,7 +458,7 @@ ${report.anonymous > 0 ? html`<p class="fine">Cards used in ${report.year} witho
   <section id="result" class="stack" hidden>
     <p class="muted">Card <b id="card-code"></b></p>
     ${loyaltyCard(cafe, 0, { forStaff: true })}
-    <button class="btn btn-sun btn-big block" id="redeem" type="button" hidden>Redeem reward</button>
+    <button class="btn btn-reward btn-big block" id="redeem" type="button" hidden>Redeem reward</button>
     <div id="bonus-actions" class="stack" hidden></div>
     <button class="btn btn-primary btn-big block" type="button" data-add="1">+1 stamp</button>
     <div class="row">
