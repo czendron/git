@@ -125,7 +125,7 @@ function Team() {
         <Tap x={add.x} y={add.y} at={94} />
       </AbsoluteFill>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 660, background: `linear-gradient(${C.ink} 90%, transparent)` }} />
-      {frame < 70 && <Step n={2} text={'Your team scans\nit with the shop phone.'} delay={6} color="#fff" size={70} />}
+      {frame < 70 && <Step n={2} text={'Your team scans\ntheir card.'} delay={6} color="#fff" size={70} />}
       <div style={{ position: 'absolute', left: 34, top: 1404 }}>
         <Chip delay={20} bg="#fff" color={C.ink} size={28} style={{ boxShadow: '0 8px 24px rgba(0,0,0,.35)' }}>Demo data</Chip>
       </div>
@@ -273,7 +273,7 @@ function Numbers() {
     <Stage>
       <Texture />
       <div style={{ position: 'absolute', top: 310, left: 60, right: 60 }}>
-        <Words text={'See who\ncomes back.'} delay={2} size={128} highlight={['back']} />
+        <Words text={'See how many\ncome back.'} delay={2} size={128} highlight={['back']} />
         <Words text="Right on your shop phone." delay={12} size={48} weight={700} color={C.muted} style={{ marginTop: 28 }} />
       </div>
       <StatsTiles from={6} top={830} highlightAt={46} />

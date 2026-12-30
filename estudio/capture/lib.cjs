@@ -20,7 +20,7 @@ const brand = JSON.parse(fs.readFileSync(path.join(STUDIO, 'brand.json'), 'utf8'
 const PORT = Number(process.env.STUDIO_PORT || 4137);
 const ORIGIN = `http://localhost:${PORT}`;
 const ADMIN = 'studio-demo-password';
-const PIN = '2468';
+const PIN = '246810';
 const DPR = 3;
 const PHONE = { width: 390, height: 780 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

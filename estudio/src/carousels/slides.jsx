@@ -144,8 +144,8 @@ const paperVsPhone = [
   )],
   [THEMES.soft, (t) => (
     <>
-      <Title t={t}>{'Paper can’t tell\nyou *who comes\nback.*'}</Title>
-      <Sub t={t} top={494}>{'Here you see cards, stamps, rewards\nand repeat visits.'}</Sub>
+      <Title t={t}>{'Paper can’t tell\nyou *how many\ncome back.*'}</Title>
+      <Sub t={t} top={494}>{'With ours, you see cards, stamps,\nrewards and repeat visits.'}</Sub>
       <Freeze frame={200}><StatsTiles from={0} width={920} top={700} highlightAt={0} /></Freeze>
       <Pill size={28} style={{ left: 80, top: 618 }}>Demo data</Pill>
     </>
@@ -153,7 +153,7 @@ const paperVsPhone = [
   [THEMES.ink, (t) => (
     <>
       <Title t={t}>{'A new offer\nmeans new paper\ncards.'}</Title>
-      <Sub t={t} top={494}>{'Here you change the reward *once*\nand every card updates.'}</Sub>
+      <Sub t={t} top={494}>{'With ours, you change the reward\n*once* and every card updates.'}</Sub>
       <Card name="face-new-2" width={440} left={60} top={720} rotate={-8} />
       <Card name="face-new-4" width={440} left={580} top={720} rotate={8} />
       <Card name="face-new-6" width={520} left={280} top={760} />
@@ -163,7 +163,7 @@ const paperVsPhone = [
   [THEMES.soft, (t) => (
     <>
       <Title t={t}>{'Anyone with a\npen can add\na tick.'}</Title>
-      <Sub t={t} top={494}>{'Here only *your team* can stamp,\nwith a PIN.'}</Sub>
+      <Sub t={t} top={494}>{'With ours, only *your team* can\nstamp, with a PIN.'}</Sub>
       <div style={{ position: 'absolute', left: -40, top: 700, transform: 'rotate(-10deg)' }}><PaperCard width={640} ticks={6} /></div>
       <Pen style={{ left: 420, top: 540, transform: 'rotate(34deg)' }} />
       <Screen name="staff-login" width={420} left={600} top={660} rotate={5} />
@@ -305,7 +305,7 @@ const ownerQuestions = [
     );
     return (
       <>
-        <Qa t={t} qSize={80} q={'What if they get\na new phone?'} a={'If they saved their card link, the card\ncomes too. If not, your team can add\ntheir stamps back.'} />
+        <Qa t={t} qSize={80} q={'What if a customer\nchanges phones?'} a={'If they saved their card link, the card\ncomes across. If not, your team can add\ntheir stamps to a new one.'} />
         <div style={{ position: 'absolute', left: (1080 - width) / 2 - 24, top: 580, padding: 24, borderRadius: 48, background: '#fff', boxShadow: '0 30px 50px -28px rgba(23,17,13,.4)' }}>
           <Img src={img('keep-link')} style={{ display: 'block', width, height: (width * link.h) / link.w }} />
         </div>
@@ -321,7 +321,7 @@ const ownerQuestions = [
     <>
       <Qa t={t} qSize={80} q={'What do you keep\nabout customers?'} a={'As little as possible.'} />
       <div style={{ position: 'absolute', left: 80, right: 80, top: 510, display: 'flex', flexDirection: 'column', gap: 30 }}>
-        <Row title="A random code" note="It is the card." icon={<path d="M14 16v16M19 16v16M25 16v16M29 16v16M34 16v16" />} />
+        <Row title="A random code" note="It’s how we tell cards apart." icon={<path d="M14 16v16M19 16v16M25 16v16M29 16v16M34 16v16" />} />
         <Row title="Stamps and dates" note="And the rewards earned." icon={<path d="M14 17h20v17H14zM14 22h20M19 13v7M29 13v7" />} />
         <Row title="Name and email" note="Only if your café turns that on and they choose to share." icon={<path d="M24 23a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13 37c1-7 6-10 11-10s10 3 11 10" />} />
       </div>
