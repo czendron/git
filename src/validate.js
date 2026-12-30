@@ -11,6 +11,13 @@ const MAX_LOGO_BYTES = 1_000_000;
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
+const GOOGLE_HOST = /^(?:(?:www\.|search\.|maps\.)?google\.com(?:\.au)?|g\.page|g\.co|maps\.app\.goo\.gl)$/;
+function isGoogleLink(value) {
+  if (value.length > 300 || !URL.canParse(value)) return false;
+  const { protocol, hostname, username, password } = new URL(value);
+  return protocol === 'https:' && GOOGLE_HOST.test(hostname) && !username && !password;
+}
+
 // Rows of "every N stamps, a bigger reward". Empty rows are ignored.
 function parseBonus(input, stampsNeeded, errors) {
   const levels = (Array.isArray(input) ? input : [])
@@ -76,6 +83,14 @@ export function parseCafeInput(body = {}, { current }) {
     errors.push('Os carimbos de boas-vindas precisam ser menos que o total do cartão.');
   }
 
+  const giftRepeats = welcomeStamps > 0 && body.giftRepeats === true;
+  const cardNote = text(body.cardNote);
+  if (cardNote.length > 90) errors.push('O recado do cartão tem no máximo 90 letras.');
+  const reviewUrl = text(body.reviewUrl);
+  if (reviewUrl && !isGoogleLink(reviewUrl)) {
+    errors.push('O link de avaliação precisa ser um endereço do Google começando com https:// (ex.: https://g.page/r/...).');
+  }
+
   let logo;
   if (body.logo) {
     const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(text(body.logo));
@@ -89,6 +104,7 @@ export function parseCafeInput(body = {}, { current }) {
 
   const value = {
     name, reward, stampsNeeded, bgColor, accentColor, pin, logo, bonus, customerDetails, ownerPin, welcomeStamps,
+    giftRepeats, cardNote, reviewUrl,
   };
   return { errors, value };
 }

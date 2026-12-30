@@ -213,7 +213,8 @@ ${back && html`<a class="back" href="${back}">${icon('back')}Back</a>`}</section
       scripts: ['/landing.js'],
       body: html`<main>
 ${loyaltyCard(cafe, cafe.welcome_stamps ?? 0, { heading: 'h1' })}
-${cafe.welcome_stamps ? html`<p class="gift-line">Your card starts with ${plural(cafe.welcome_stamps, 'stamp')} on us.</p>` : ''}
+${cafe.welcome_stamps ? html`<p class="gift-line">Your card starts with ${plural(cafe.welcome_stamps, 'stamp')} on us${cafe.gift_repeats ? ', and so does the next one after each reward' : ''}.</p>` : ''}
+${cafe.card_note ? html`<p class="card-note">${cafe.card_note}</p>` : ''}
 <form class="get" method="post" action="/c/${cafe.slug}/cards">
   <button class="btn btn-ink btn-big block">Get my stamp card</button>
 </form>
@@ -242,11 +243,13 @@ A cookie remembers your card on this phone. <a href="/privacy">Privacy</a></p>
     <p class="muted">Show this to staff to get a stamp</p>
   </section>
 </div>
+${cafe.card_note ? html`<p class="card-note">${cafe.card_note}</p>` : ''}
 <p class="fine">To find your card again, scan the sign on the counter with this phone.</p>
 <div class="keep">
   <button type="button" class="btn btn-line block" id="keep" data-title="${cafe.name} stamp card">Save my card link</button>
   <p class="fine" id="keep-note">Send it to yourself. Opening it on a new phone brings this card with you.</p>
 </div>
+${cafe.review_url ? html`<a class="btn btn-line block" href="${cafe.review_url}" target="_blank" rel="noopener noreferrer">Leave a Google review</a>` : ''}
 ${card.customer_name
     ? html`<form class="fine" method="post" action="/card/${card.token}/details/remove">Your details are saved with ${cafe.name}.
   <button class="link">Remove them</button></form>`

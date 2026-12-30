@@ -12,15 +12,17 @@ const canvas = document.createElement('canvas');
 const context = canvas.getContext('2d', { willReadFrequently: true });
 
 let stream = null;
+let cameraRequest = 0;
 let card = null;
 let lastEventId = null;
 let busy = false;
 
-function say(text, { error = false, undo = false } = {}) {
+function say(text, { error = false, warn = false, undo = false } = {}) {
   const message = $('message');
   $('message-text').textContent = text;
   $('undo').hidden = !undo;
   message.classList.toggle('error', error);
+  message.classList.toggle('warn', warn);
   message.hidden = !text;
 }
 
@@ -67,6 +69,10 @@ function show(data) {
   }
   $('scan').hidden = true;
   result.hidden = false;
+  if (Number.isInteger(card.stampedAgo)) {
+    const when = card.stampedAgo ? `${card.stampedAgo} min ago` : 'less than a minute ago';
+    say(`Heads up: stamped ${when}.`, { warn: true });
+  }
 }
 
 // Runs one request at a time, so a double tap can't add two stamps.
@@ -92,6 +98,7 @@ function setCamera(on) {
 }
 
 function stopCamera() {
+  cameraRequest += 1;
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   setCamera(false);
@@ -118,13 +125,22 @@ function scanFrame() {
 
 async function startCamera() {
   say('');
+  cameraRequest += 1;
+  const request = cameraRequest;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    // A code may have been typed, or Cancel tapped, while the phone was still opening the camera.
+    if (request !== cameraRequest) {
+      opened.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    stream = opened;
     video.srcObject = stream;
     setCamera(true);
     await video.play();
     requestAnimationFrame(scanFrame);
   } catch {
+    if (request !== cameraRequest) return;
     stopCamera();
     say("Can't use the camera. Allow camera access, or type the card code.", { error: true });
   }

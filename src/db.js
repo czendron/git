@@ -58,6 +58,13 @@ const ADDED_COLUMNS = {
     customer_details: 'INTEGER NOT NULL DEFAULT 0',
     owner_pin_hash: 'TEXT',
     welcome_stamps: 'INTEGER NOT NULL DEFAULT 0',
+    card_note: "TEXT NOT NULL DEFAULT ''",
+    gift_repeats: 'INTEGER NOT NULL DEFAULT 0',
+    review_url: "TEXT NOT NULL DEFAULT ''",
+  },
+  events: {
+    // Welcome stamps handed out when a reward started the next card.
+    gift: 'INTEGER NOT NULL DEFAULT 0',
   },
   cards: {
     total: 'INTEGER NOT NULL DEFAULT 0',
@@ -82,9 +89,16 @@ function addMissingColumns(db) {
 }
 
 const CAFE_COLUMNS = `id, slug, name, reward, stamps_needed, bg_color, accent_color,
-  pin_hash, updated_at, logo IS NOT NULL AS has_logo, bonus_levels, customer_details, owner_pin_hash, welcome_stamps`;
+  pin_hash, updated_at, logo IS NOT NULL AS has_logo, bonus_levels, customer_details, owner_pin_hash, welcome_stamps,
+  gift_repeats, card_note, review_url`;
 
 const toCafe = (row) => row && { ...row, bonus: JSON.parse(row.bonus_levels) };
+
+// Welcome stamps for a card starting with "rest" stamps on it. They never fill it by themselves,
+// and they don't count towards the bigger rewards, which are for coffees bought.
+const giftFor = (cafe, rest = 0) => Math.max(0, Math.min(cafe.welcome_stamps, cafe.stamps_needed - 1 - rest));
+// Some cafés give the head start again each time the card starts over after a reward.
+const nextGift = (cafe, rest) => (cafe.gift_repeats ? giftFor(cafe, rest) : 0);
 
 // No 0/O or 1/I/L, so staff can read a code out loud without mistakes.
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -152,7 +166,8 @@ export function openDb(filename) {
       for (let left = card.stamps; left >= needed; left -= needed) {
         run('INSERT INTO bonus_rewards (card_id, reward, earned_event_id) VALUES (?, ?, ?)', card.id, cafe.reward, eventId);
       }
-      run('UPDATE cards SET stamps = stamps % ? WHERE id = ?', needed, card.id);
+      const rest = card.stamps % needed;
+      run('UPDATE cards SET stamps = ? WHERE id = ?', rest + nextGift(cafe, rest), card.id);
     }
   }
 
@@ -199,12 +214,12 @@ export function openDb(filename) {
       for (let n = 2; slugTaken(slug); n += 1) slug = `${base}-${n}`;
       run(
         `INSERT INTO cafes (slug, name, reward, stamps_needed, bg_color, accent_color, logo, pin_hash, updated_at,
-           bonus_levels, customer_details, owner_pin_hash, welcome_stamps)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           bonus_levels, customer_details, owner_pin_hash, welcome_stamps, gift_repeats, card_note, review_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         slug, cafe.name, cafe.reward, cafe.stampsNeeded, cafe.bgColor, cafe.accentColor,
         cafe.logo ?? null, cafe.pinHash, now,
         JSON.stringify(cafe.bonus ?? []), cafe.customerDetails ? 1 : 0, cafe.ownerPinHash ?? null,
-        cafe.welcomeStamps ?? 0,
+        cafe.welcomeStamps ?? 0, cafe.giftRepeats ? 1 : 0, cafe.cardNote ?? '', cafe.reviewUrl ?? '',
       );
       return cafeBySlug(slug);
     },
@@ -220,11 +235,11 @@ export function openDb(filename) {
           `UPDATE cafes SET name = ?, reward = ?, stamps_needed = ?, bg_color = ?, accent_color = ?,
            logo = COALESCE(?, logo), pin_hash = COALESCE(?, pin_hash), updated_at = ?,
            bonus_levels = ?, customer_details = ?, owner_pin_hash = COALESCE(?, owner_pin_hash),
-           welcome_stamps = ? WHERE id = ?`,
+           welcome_stamps = ?, gift_repeats = ?, card_note = ?, review_url = ? WHERE id = ?`,
           cafe.name, cafe.reward, cafe.stampsNeeded, cafe.bgColor, cafe.accentColor,
           cafe.logo ?? null, cafe.pinHash ?? null, now,
           JSON.stringify(cafe.bonus ?? []), cafe.customerDetails ? 1 : 0, cafe.ownerPinHash ?? null,
-          cafe.welcomeStamps ?? 0, id,
+          cafe.welcomeStamps ?? 0, cafe.giftRepeats ? 1 : 0, cafe.cardNote ?? '', cafe.reviewUrl ?? '', id,
         );
       });
     },
@@ -235,10 +250,10 @@ export function openDb(filename) {
         code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
       } while (get('SELECT 1 FROM cards WHERE cafe_id = ? AND code = ?', cafeId, code));
       const token = randomBytes(16).toString('base64url');
-      // Some cafés give new cards a head start. It never fills the card by itself.
-      const gift = get('SELECT MIN(welcome_stamps, stamps_needed - 1) AS stamps FROM cafes WHERE id = ?', cafeId)?.stamps ?? 0;
-      run('INSERT INTO cards (cafe_id, token, code, stamps, total, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        cafeId, token, code, gift, gift, now);
+      // Some cafés give new cards a head start.
+      const cafe = cafeById(cafeId);
+      run('INSERT INTO cards (cafe_id, token, code, stamps, total, created_at) VALUES (?, ?, ?, ?, 0, ?)',
+        cafeId, token, code, cafe ? giftFor(cafe) : 0, now);
       return get('SELECT * FROM cards WHERE token = ?', token);
     },
 
@@ -303,12 +318,18 @@ export function openDb(filename) {
     // Returns null when the card is not full yet. Extra stamps carry over.
     redeem(card, needed, now = Date.now()) {
       return transaction(() => {
-        if (cardById(card.id).stamps < needed) return null;
-        run('UPDATE cards SET stamps = stamps - ? WHERE id = ?', needed, card.id);
+        const { stamps } = cardById(card.id);
+        if (stamps < needed) return null;
+        const gift = nextGift(cafeById(card.cafe_id), stamps - needed);
+        run('UPDATE cards SET stamps = stamps - ? + ? WHERE id = ?', needed, gift, card.id);
         const eventId = addEvent(card, 'redeem', needed, now);
-        return { eventId, card: cardById(card.id) };
+        run('UPDATE events SET gift = ? WHERE id = ?', gift, eventId);
+        return { eventId, gift, card: cardById(card.id) };
       });
     },
+
+    lastStampAt: (cardId) =>
+      get("SELECT MAX(created_at) AS at FROM events WHERE card_id = ? AND undone = 0 AND type = 'stamp'", cardId).at,
 
     // Only the latest action on a card can be undone, and only for a short while.
     undo(cafeId, eventId, now = Date.now()) {
@@ -322,7 +343,7 @@ export function openDb(filename) {
         // These stamps have since become a saved reward, so there is nothing left to take back.
         if (stamped && cardById(event.card_id).stamps < event.amount) return null;
         run('UPDATE cards SET stamps = stamps + ?, total = total - ? WHERE id = ?',
-          stamped ? -event.amount : event.amount, stamped ? event.amount : 0, event.card_id);
+          stamped ? -event.amount : event.amount - event.gift, stamped ? event.amount : 0, event.card_id);
         if (stamped) run('DELETE FROM bonus_rewards WHERE earned_event_id = ?', event.id);
         else run('UPDATE bonus_rewards SET redeemed_event_id = NULL WHERE redeemed_event_id = ?', event.id);
         run('UPDATE events SET undone = 1 WHERE id = ?', event.id);

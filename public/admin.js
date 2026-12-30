@@ -258,8 +258,10 @@ if (form) {
     const pin = field('pin').value.trim();
     const customerDetails = field('customerDetails').checked;
     const ownerPin = customerDetails ? field('ownerPin').value.trim() : '';
-    const body = { pin, logo, customerDetails, ownerPin, bonus: bonusRows() };
-    for (const name of ['name', 'reward', 'stampsNeeded', 'bgColor', 'accentColor', 'welcomeStamps']) body[name] = field(name).value;
+    const giftRepeats = field('giftRepeats').checked;
+    const body = { pin, logo, customerDetails, ownerPin, giftRepeats, bonus: bonusRows() };
+    const names = ['name', 'reward', 'stampsNeeded', 'bgColor', 'accentColor', 'welcomeStamps', 'cardNote', 'reviewUrl'];
+    for (const name of names) body[name] = field(name).value;
     if (form.dataset.lead) body.lead = Number(form.dataset.lead);
     try {
       const response = await fetch(form.dataset.action, {

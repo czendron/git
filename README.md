@@ -31,7 +31,9 @@ Pedidos feitos pelo site em `/join` entram direto na lista de vendas.
 ## Prêmios
 
 - **Prêmio do cartão:** de 3 a 20 carimbos. Cartão cheio, a equipe resgata e ele recomeça.
-- **Carimbos de boas-vindas (0 a 3):** o cartão novo já começa com eles.
+- **Carimbos de boas-vindas (0 a 3):** o cartão novo já começa com eles. O café pode escolher que o cartão recomece com eles depois de cada prêmio. Eles não contam para os prêmios maiores.
+- **Recado no cartão** e **link de avaliação no Google** (opcionais, por café). Sem prêmio em troca de avaliação.
+- **Aviso de carimbo repetido:** se o cartão foi carimbado há menos de 10 minutos, a equipe vê um alerta amarelo.
 - **Prêmios maiores (até 3, opcionais):** "a cada 50 carimbos, um café da manhã". Contam todos os carimbos que o cliente já teve, então se repetem, e resgatar não gasta carimbos. Um prêmio criado depois só vale para os próximos carimbos.
 - **Mudança de regra:** se o café trocar o prêmio ou aumentar os carimbos, quem já está com o cartão cheio fica com o prêmio antigo guardado.
 

@@ -199,8 +199,35 @@ test('new cards can start with welcome stamps', async () => {
   assert.match((await app.browser()(`/c/${slug}`)).body, /starts with 2 stamps/);
   const { token } = await newCard(slug);
   const card = app.db.cardByToken(token);
-  assert.deepEqual([card.stamps, card.total], [2, 2]);
+  assert.deepEqual([card.stamps, card.total], [2, 0], 'gifts do not count towards bigger rewards');
   assert.equal(app.db.stats(app.db.cafeBySlug(slug).id, 'Australia/Brisbane').stamps, 0, 'gifts are not sales');
+});
+
+test('a café can repeat the head start, warn about double stamps, add a note and a review link', async () => {
+  const admin = await app.admin();
+  const bad = await admin('/admin/cafes', { json: { ...CAFE, name: 'Bad Link', reviewUrl: 'https://evil.example/review' } });
+  assert.equal(bad.status, 400);
+  const slug = await createCafe(admin, {
+    name: 'Round Again', stampsNeeded: 5, welcomeStamps: 2, giftRepeats: true,
+    cardNote: 'Double stamps <today>', reviewUrl: 'https://g.page/r/abc123/review',
+  });
+  const landing = (await app.browser()(`/c/${slug}`)).body;
+  assert.match(landing, /and so does the next one/);
+  const call = await staffFor(slug);
+  const { customer, token } = await newCard(slug);
+  const page = (await customer(`/card/${token}`)).body;
+  assert.match(page, /Double stamps &lt;today&gt;/);
+  assert.match(page, /href="https:\/\/g\.page\/r\/abc123\/review"/);
+
+  assert.equal((await call('lookup', { card: token })).json().card.stampedAgo, undefined);
+  const full = (await call('stamp', { card: token, amount: 3 })).json();
+  assert.equal(full.card.rewardReady, true);
+  assert.equal((await call('lookup', { card: token })).json().card.stampedAgo, 0);
+
+  const redeemed = (await call('redeem', { card: token })).json();
+  assert.deepEqual([redeemed.card.stamps, redeemed.card.total], [2, 3]);
+  const undone = (await call('undo', { eventId: redeemed.eventId })).json();
+  assert.deepEqual([undone.card.stamps, undone.card.total], [5, 3]);
 });
 
 test('a full card keeps its reward when the café changes the rules', async () => {

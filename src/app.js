@@ -309,9 +309,10 @@ export function createApp({ config, db }) {
     return card && card.cafe_id === cafe.id ? card : null;
   };
 
-  const staffReply = (res, cafe, card, eventId) =>
+  const staffReply = (res, cafe, card, eventId, extra) =>
     res.json({
       card: {
+        ...extra,
         token: card.token,
         code: card.code,
         stamps: card.stamps,
@@ -332,7 +333,12 @@ export function createApp({ config, db }) {
 
   const staffApi = [requireStaff, json];
 
-  app.post('/api/s/:slug/lookup', staffApi, withCard((req, res, card) => staffReply(res, req.cafe, card)));
+  // A heads-up so the same coffee isn't stamped twice by two people.
+  app.post('/api/s/:slug/lookup', staffApi, withCard((req, res, card) => {
+    const last = db.lastStampAt(card.id);
+    const minutes = last ? Math.max(0, Math.floor((Date.now() - last) / 60_000)) : null;
+    return staffReply(res, req.cafe, card, undefined, minutes !== null && minutes < 10 ? { stampedAgo: minutes } : {});
+  }));
 
   app.post('/api/s/:slug/stamp', staffApi, withCard((req, res, card) => {
     const amount = req.body.amount;

@@ -141,6 +141,7 @@ ${body}
       name: '', reward: REWARD_IDEAS[0], stamps_needed: 8, has_logo: false,
       bg_color: COLOUR_PRESETS[0].bg, accent_color: COLOUR_PRESETS[0].accent,
       bonus: [], customer_details: 0, owner_pin_hash: null, welcome_stamps: 0,
+      gift_repeats: 0, card_note: '', review_url: '',
     };
     return html`<div class="builder">
 <div class="preview" id="preview">
@@ -164,6 +165,8 @@ ${body}
     <label>Carimbos de boas-vindas <span class="hint">o cartão novo já começa com eles</span>
       ${select('welcomeStamps', [0, 1, 2, 3], values.welcome_stamps ?? 0, { 0: 'Nenhum', 1: '1 carimbo', 2: '2 carimbos', 3: '3 carimbos' })}
     </label>
+    <label class="check"><input type="checkbox" name="giftRepeats"${values.gift_repeats ? raw(' checked') : ''}>
+      <span>Depois de cada prêmio, o cartão recomeça com esses carimbos.</span></label>
     ${cafe?.slug ? html`<p class="hint">Se aumentar os carimbos ou trocar o prêmio, quem já está com o cartão cheio continua com o prêmio antigo guardado. Avise os clientes antes de mudar.</p>` : ''}
   </fieldset>
   <fieldset>
@@ -193,6 +196,13 @@ ${body}
     <legend>Logo <span class="hint">opcional</span></legend>
     <label class="upload">${icon('upload')}<span id="logo-name">${values.has_logo ? 'Trocar o logo' : 'Enviar PNG ou JPG'}</span>
       <input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+  </fieldset>
+  <fieldset>
+    <legend>Recado e avaliação <span class="hint">opcional</span></legend>
+    <label>Recado no cartão <span class="hint">em inglês, até 90 letras. Ex.: Double stamps from 2 to 4 pm</span>
+      <input name="cardNote" maxlength="90" autocomplete="off" value="${values.card_note}"></label>
+    <label>Link de avaliação no Google <span class="hint">mostra o botão "Leave a Google review". Sem prêmio em troca: é regra do Google.</span>
+      <input name="reviewUrl" type="url" maxlength="300" autocomplete="off" placeholder="https://g.page/r/..." value="${values.review_url}"></label>
   </fieldset>
   <label>PIN da equipe
     <input name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}" value="${newPin}"

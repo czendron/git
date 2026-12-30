@@ -117,6 +117,7 @@ label.check { flex-direction: row; align-items: flex-start; gap: 12px; font-weig
   background: var(--good-bg); color: var(--good); font-weight: 700;
 }
 .toast.error { background: var(--bad-bg); color: var(--bad); }
+.toast.warn { background: #fdeeb3; color: #4a3500; }
 .toast button {
   min-height: 40px; padding: 0 6px; border: 0; background: none; cursor: pointer;
   font: 800 1.05rem var(--font); color: inherit; text-decoration: underline;
@@ -563,6 +564,7 @@ table.data thead th { font-size: .8rem; color: var(--muted); font-weight: 700; l
 /* ---- Customer extras ---- */
 
 .gift-line { text-align: center; font-weight: 800; }
+.card-note { text-align: center; font-weight: 800; border: 2px dashed var(--ink); border-radius: 14px; padding: 10px 14px; overflow-wrap: anywhere; }
 .keep { display: flex; flex-direction: column; gap: 6px; }
 .small-links a { display: inline-block; padding: 8px 2px; }
 .look .demo-note { position: static; align-self: center; }
