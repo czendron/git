@@ -1,0 +1,14 @@
+node_modules/
+out/
+# gerados por `npm run capture` e `npm run sfx`
+public/screens/
+public/screens.new/
+public/cafes/
+public/cafes.new/
+public/footage/
+public/sfx/
+public/fonts/
+# vídeos seus, filmados no café: nunca vão para o repositório público
+footage/*
+!footage/LEIA-ME.md
+!footage/exemplo.json

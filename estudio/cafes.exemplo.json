@@ -1,0 +1,16 @@
+[
+  {
+    "nome": "Example Espresso Bar",
+    "premio": "a free coffee",
+    "carimbos": 8,
+    "corFundo": "#3d261c",
+    "corDestaque": "#f2b766"
+  },
+  {
+    "nome": "Sample Beach Café",
+    "premio": "a free pastry",
+    "carimbos": 10,
+    "corFundo": "#0b5d66",
+    "corDestaque": "#ffe0a3"
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "video": "meu-video.mp4",
+  "title": "This goes on\nyour counter.",
+  "captions": [
+    { "from": 2.6, "to": 5.5, "text": "Customers *scan* the sign." },
+    { "from": 5.5, "to": 9, "text": "Their card opens.\n*No app.*" }
+  ],
+  "endCard": true
+}

@@ -1,0 +1,53 @@
+{
+  "reel-minus-the-card": {
+    "piece": 1,
+    "cover": 54,
+    "caption": "Digital stamp cards for Noosa cafés. No app to download and no paper card to carry: your customers scan the sign on your counter and their card opens on their phone.\nCafé owner? Send us a DM.",
+    "hashtags": ["#noosa", "#noosacafes", "#sunshinecoast", "#cafeowners"],
+    "alt": "A paper coffee card is crossed out, then a counter sign is scanned and stamps land on a card on a phone."
+  },
+  "carousel-three-steps": {
+    "piece": 2,
+    "caption": "How {brand} works at the counter, in three steps. Nothing to download and no sign-up needed. Save this for your next team chat.",
+    "hashtags": ["#noosa", "#noosacafes", "#sunshinecoast", "#cafeowners", "#loyaltycard"],
+    "alt": "Slides showing three steps: customers scan the counter sign, the team adds a stamp, the reward is ready."
+  },
+  "reel-explainer": {
+    "piece": 3,
+    "cover": 20,
+    "caption": "The whole thing in 30 seconds: scan, stamp, reward. Your logo, your colours, and we set it up at your counter here in Noosa. Got a question? Ask below or send us a DM.",
+    "hashtags": ["#noosa", "#noosacafes", "#sunshinecoast", "#cafeowners"],
+    "alt": "A 30-second look at the card: scan the sign, the team stamps it, the reward and the owner's numbers (demo data)."
+  },
+  "carousel-paper-vs-phone": {
+    "piece": 4,
+    "caption": "Paper cards aren't bad. Here's what changes when the card lives on your customer's phone, including what paper still does better. What does your café use now?",
+    "hashtags": ["#noosa", "#noosacafes", "#sunshinecoast", "#cafeowners"],
+    "alt": "Slides comparing a paper stamp card with a stamp card on the customer's phone."
+  },
+  "carousel-which-card": {
+    "piece": 6,
+    "caption": "Same card, different café: your name, your colours, your reward. Tell us your café's colours and we'll show you your card.",
+    "hashtags": ["#noosacafes", "#noosa", "#sunshinecoast", "#specialtycoffee"],
+    "alt": "The same phone stamp card shown in different café colours."
+  },
+  "reel-team-screen": {
+    "piece": 8,
+    "cover": 30,
+    "caption": "Scan, tap, redeem, next. Your team logs in with a PIN on the shop phone, and this is the screen they use.",
+    "hashtags": ["#noosa", "#noosacafes", "#sunshinecoast", "#barista"],
+    "alt": "The staff screen on a shop phone: scan a card, add stamps, redeem the reward (demo data)."
+  },
+  "carousel-owner-questions": {
+    "piece": 9,
+    "caption": "Got one we missed? Ask below and we'll answer it straight.",
+    "hashtags": ["#noosa", "#noosacafes", "#sunshinecoast", "#cafeowners"],
+    "alt": "Slides answering café owners' questions about the phone stamp card."
+  },
+  "reel-counter-rhythm": {
+    "cover": 40,
+    "caption": "Sound on. Grinder, steam, cup, spoon, stamp. Your counter already has a rhythm, and the card keeps time with it.\nCafé owner? Send us a DM.",
+    "hashtags": ["#noosa", "#noosacafes", "#sunshinecoast", "#cafeowners"],
+    "alt": "Café counter sounds make stamps land on a card until the reward is ready."
+  }
+}

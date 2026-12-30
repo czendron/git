@@ -1,0 +1,15 @@
+{
+  "name": "Stamp Card",
+  "tagline": "Turn coffees into regulars.",
+  "url": "",
+  "cta": "Café owner? Send us a DM.",
+  "place": "Noosa, Queensland",
+  "colours": {
+    "brand": "#ff5a1f",
+    "ink": "#17110d",
+    "soft": "#f5f1ee",
+    "paper": "#ffffff",
+    "muted": "#6d635d"
+  },
+  "music": true
+}

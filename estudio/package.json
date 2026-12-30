@@ -1,0 +1,22 @@
+{
+  "name": "estudio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reels, carross\u00e9is e v\u00eddeos feitos com as telas reais do produto",
+  "scripts": {
+    "capture": "node capture/capture.cjs",
+    "sfx": "node scripts/sfx.mjs",
+    "render": "node scripts/render.mjs",
+    "cafes": "node scripts/cafes.mjs",
+    "studio": "remotion studio src/index.jsx"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.552",
+    "@remotion/cli": "4.0.552",
+    "@remotion/media-utils": "4.0.552",
+    "@remotion/renderer": "4.0.552",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remotion": "4.0.552"
+  }
+}
