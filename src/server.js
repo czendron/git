@@ -22,7 +22,12 @@ function backup() {
 backup();
 const backupTimer = setInterval(backup, 60 * 60 * 1000);
 
-const server = createApp({ config, db }).listen(config.port, () => {
+const server = createApp({ config, db }).listen(config.port, (error) => {
+  // Express hands a failed start to this same callback (a busy port, for one).
+  if (error) {
+    console.error(`Could not start on port ${config.port}: ${error.message}`);
+    process.exit(1);
+  }
   console.log(`Running on http://localhost:${config.port}`);
   console.log(`Admin: http://localhost:${config.port}/admin`);
   if (config.generatedPassword) console.log(`Temporary admin password: ${config.adminPassword}`);
