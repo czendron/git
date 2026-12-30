@@ -166,9 +166,13 @@ ${error ? html`<p class="toast error" role="alert">${error}</p>` : ''}
     post: ({ post, media, caption, problems, today, saved, error }) => {
       const files = media.filter((item) => !item.missing);
       const share = JSON.stringify(files.map((item) => ({ url: item.url, name: item.name, type: item.mime })));
+      // Images made with the builder below are replaced, not piled up, when made again.
+      const made = media.filter((item) => /^tela-\d\d\.png$/.test(item.original)).map((item) => item.id);
+      const brand = config.brandName && config.brandName !== 'Stamp Card' ? config.brandName : '';
       return adminPage({
         title: post.title,
         tab: 'posts',
+        scripts: ['/admin.js', '/carousel.js'],
         body: html`${backTo('/admin/posts', 'Posts')}
 <div class="lead-head">
   <h1>${post.title}</h1>
@@ -184,6 +188,21 @@ ${problems.length && post.status !== 'posted' && post.status !== 'idea' ? html`<
     <input type="file" id="media-file" multiple accept="image/png,image/jpeg,video/mp4,video/quicktime" data-url="/admin/posts/${post.id}/media"></label>
   <p id="upload-status" class="hint" role="status">Carrossel: os arquivos seguem a ordem do nome (1, 2, 3…).</p>
 </section>
+${post.format === 'reel' ? '' : html`<details class="panel stack maker" id="maker" data-post="${post.id}"
+  data-url="/admin/posts/${post.id}/media" data-format="${post.format}" data-brand="${brand}"
+  data-script="${post.notes}" data-old="${JSON.stringify(made)}"${media.length ? '' : raw(' open')}>
+  <summary>Criar as imagens aqui</summary>
+  <p class="hint">Um bloco por tela, com uma linha em branco entre eles. A primeira linha é o título.
+  Uma linha "cartão: Reef" desenha um cartão; "cartão: cheio", um cartão completo.</p>
+  <label>Texto das telas <span class="hint">em inglês</span>
+    <textarea id="maker-text" rows="12" maxlength="3000" lang="en-AU" spellcheck="true"></textarea></label>
+  <label>Cores <select id="maker-theme"><option value="mix">Misturadas</option><option value="orange">Laranja</option>
+    <option value="cream">Claro</option><option value="ink">Escuro</option></select></label>
+  <button type="button" class="btn btn-ink block" id="maker-preview">Ver as telas</button>
+  <p id="maker-status" class="hint" role="status"></p>
+  <div id="maker-slides" class="maker-slides"></div>
+  <button type="button" class="btn btn-primary btn-big block" id="maker-save" hidden>Salvar as imagens no post</button>
+</details>`}
 <section class="panel stack">
   <h2>Legenda</h2>
   <p class="caption-text" lang="en-AU">${caption || '(sem legenda)'}</p>

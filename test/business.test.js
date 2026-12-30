@@ -593,6 +593,19 @@ test("opening someone else's card link does not replace the card on this phone",
   assert.equal((await mine.customer(`/c/${slug}`)).location, `/card/${theirs.token}`);
 });
 
+test('images can be made on every post except videos', async () => {
+  const admin = await app.admin();
+  const reel = app.db.createPost({ title: 'Film', format: 'reel', day: '2031-05-01' });
+  const slides = app.db.createPost({ title: 'Slides', format: 'carousel', day: '2031-05-02', notes: '1. Hello. World.' });
+  assert.doesNotMatch((await admin(`/admin/posts/${reel.id}`)).body, /id="maker"/);
+  const page = (await admin(`/admin/posts/${slides.id}`)).body;
+  assert.match(page, /id="maker"[^>]*data-format="carousel"/);
+  assert.match(page, /data-script="1. Hello. World."/);
+  for (const file of ['/carousel.js', '/carousel-text.js', '/shared.js']) {
+    assert.equal((await admin(file)).status, 200, file);
+  }
+});
+
 test('daily copies can be downloaded and brought back from the Sistema tab', async () => {
   const admin = await app.admin();
   const folder = path.join(app.dataDir, 'backups');

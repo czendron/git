@@ -23,7 +23,7 @@ O que o cliente e o café veem é em inglês australiano. A área do dono do neg
 - **Vendas:** lista de cafés com situação, próximo passo e anotações; importa e exporta planilha CSV; prévia do cartão com o nome do café, com link para o dono testar; mensagens prontas (nada é enviado sozinho); cobrança, pagamento e recibo.
 - **Modo visita** (dentro de Vendas): cafés que faltam visitar, por bairro e na ordem da rua, com rota a pé no mapa; o resultado da conversa é anotado na hora, com um toque.
 - **Cafés:** cria o cartão, a placa de balcão e os acessos; mostra mês a mês e os dias mais movimentados; resumo pronto para mandar ao dono; apaga um cartão ou o café inteiro.
-- **Posts:** fila de conteúdo. Importa o calendário, guarda o vídeo ou as imagens, avisa o que falta, aprova, copia a legenda e abre o compartilhamento do celular para o Instagram. Nada é publicado sozinho. O folheto para imprimir fica aqui também.
+- **Posts:** fila de conteúdo. Importa o calendário, guarda o vídeo ou as imagens, avisa o que falta, aprova, copia a legenda e abre o compartilhamento do celular para o Instagram. Monta as imagens de carrossel, story e foto no próprio celular, a partir do texto. Nada é publicado sozinho. O folheto para imprimir fica aqui também.
 - **Sistema:** o que falta configurar, baixar e restaurar cópia de segurança (inclusive as automáticas de cada dia).
 
 Pedidos feitos pelo site em `/join` entram direto na lista de vendas. Para um café que já está na lista, o pedido vira só uma anotação: ninguém de fora muda a situação de um café.

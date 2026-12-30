@@ -564,6 +564,8 @@ table.data thead th { font-size: .8rem; color: var(--muted); font-weight: 700; l
 /* ---- Customer extras ---- */
 
 .gift-line { text-align: center; font-weight: 800; }
+.maker-slides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.maker-slides canvas { width: 100%; height: auto; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); }
 .card-note { text-align: center; font-weight: 800; border: 2px dashed var(--ink); border-radius: 14px; padding: 10px 14px; overflow-wrap: anywhere; }
 .keep { display: flex; flex-direction: column; gap: 6px; }
 .small-links a { display: inline-block; padding: 8px 2px; }
