@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -6,6 +7,7 @@ import { COLOUR_PRESETS, statusText } from '../public/shared.js';
 import { adminRoutes } from './admin/routes.js';
 import { createLimiter, createSessions, createSigner, readCookie, verifyPin } from './auth.js';
 import { dayKeys } from './dates.js';
+import { SITE_REQUEST } from './sales.js';
 import { parseDetails, parseEnquiry } from './validate.js';
 import { createViews } from './views.js';
 
@@ -22,7 +24,8 @@ export function createApp({ config, db }) {
   const app = express();
   const views = createViews(config);
   app.disable('x-powered-by');
-  if (config.trustProxy) app.set('trust proxy', 1);
+  // How many proxies sit in front, so that the visitor's own address is the one rate limited.
+  if (config.trustProxy) app.set('trust proxy', Number(config.trustProxy));
 
   const sessions = createSessions(config.sessionSecret);
   const looks = createSigner(config.sessionSecret, 'look');
@@ -120,23 +123,19 @@ export function createApp({ config, db }) {
     enquiryLimit.hit(req.ip);
     enquiryDaily.hit('all');
 
-    const reply = { status: 'interested', next_step: 'Responder o pedido feito pelo site', next_date: today() };
     const details = [
-      `Pediu contato pelo site. Nome: ${value.contact}.`,
+      `${SITE_REQUEST} Nome: ${value.contact}.`,
       value.email && `E-mail: ${value.email}.`,
       value.phone && `Telefone: ${value.phone}.`,
       value.message && `Mensagem: ${value.message}`,
     ].filter(Boolean).join(' ');
-    // A café already on the list keeps its record; the request is added to it.
-    const known = db.leadByName(value.name);
-    const lead = known
-      ? db.updateLead(known.id, ['customer', 'trial'].includes(known.status)
-        ? { next_step: reply.next_step, next_date: reply.next_date }
-        : reply)
-      : db.createLead({
-        name: value.name, contact: value.contact, email: value.email, phone: value.phone, area: value.area,
-        priority: 'A', source: 'site', can_message: 1, ...reply,
-      });
+    // Anyone can send this form with any café's name, so a café already on the list is never changed:
+    // the request is only noted on it, and shown on the home screen.
+    const lead = db.leadByName(value.name) ?? db.createLead({
+      name: value.name, contact: value.contact, email: value.email, phone: value.phone, area: value.area,
+      priority: 'A', source: 'site', can_message: 1, status: 'interested',
+      next_step: 'Responder o pedido feito pelo site', next_date: today(),
+    });
     db.addNote(lead.id, details);
     return res.redirect(303, '/join/thanks');
   });
@@ -153,10 +152,10 @@ export function createApp({ config, db }) {
   // ---- Customers ----
 
   const cardCookie = (cafe) => `card_${cafe.id}`;
-  const rememberedCard = (req) => {
-    const token = readCookie(req, cardCookie(req.cafe));
+  const rememberedCard = (req, cafe = req.cafe) => {
+    const token = readCookie(req, cardCookie(cafe));
     const card = token && db.cardByToken(token);
-    return card && card.cafe_id === req.cafe.id ? card : null;
+    return card && card.cafe_id === cafe.id ? card : null;
   };
 
   app.get('/c/:slug', (req, res) => {
@@ -202,8 +201,18 @@ export function createApp({ config, db }) {
   app.get('/card/:token', async (req, res) => {
     const { card, cafe } = cardAndCafe(req.params.token);
     if (!card) return notFound(res);
+    // Opening someone else's link must not quietly replace the card this phone already has.
+    const own = rememberedCard(req, cafe);
+    const other = Boolean(own && own.id !== card.id);
+    if (!other) res.cookie(cardCookie(cafe), card.token, cookieOptions(req, 400 * DAY));
+    return res.send(views.cardPage(cafe, card, await qr(card.token), db.readyBonus(card.id), { other }));
+  });
+
+  app.post('/card/:token/use', (req, res) => {
+    const { card, cafe } = cardAndCafe(req.params.token);
+    if (!card) return notFound(res);
     res.cookie(cardCookie(cafe), card.token, cookieOptions(req, 400 * DAY));
-    return res.send(views.cardPage(cafe, card, await qr(card.token), db.readyBonus(card.id)));
+    return res.redirect(303, `/card/${card.token}`);
   });
 
   app.get('/api/cards/:token', (req, res) => {
@@ -258,19 +267,29 @@ export function createApp({ config, db }) {
     const cookie = (cafe) => `${role}_${cafe.id}`;
     // The PIN hash is part of the subject, so changing the PIN logs everyone out.
     const subject = (cafe) => `${role}:${cafe.id}:${hashOf(cafe)}`;
+    // A phone that once logged in gets its own count of tries, so strangers can't lock it out.
+    const deviceCookie = (cafe) => `${role}_phone_${cafe.id}`;
+    const knownDevice = (req) => {
+      const [id, proof] = (readCookie(req, deviceCookie(req.cafe)) || '').split('~');
+      return id && sessions.check(`${role}-phone:${req.cafe.id}:${id}`, proof) ? id : '';
+    };
 
     app.post(`${path}/:slug/login`, form, (req, res) => {
       if (!hashOf(req.cafe)) return notFound(res);
-      const key = `${req.ip}:${req.cafe.id}`;
-      if (perVisitor.blocked(key) || perCafe.blocked(req.cafe.id)) {
+      const known = knownDevice(req);
+      const key = known ? `phone:${known}` : `${req.ip}:${req.cafe.id}`;
+      if (perVisitor.blocked(key) || (!known && perCafe.blocked(req.cafe.id))) {
         return res.status(429).send(loginPage(req.cafe, 'Too many tries. Wait 15 minutes.'));
       }
       if (!verifyPin(String(req.body?.pin ?? ''), hashOf(req.cafe))) {
         perVisitor.hit(key);
-        perCafe.hit(req.cafe.id);
+        if (!known) perCafe.hit(req.cafe.id);
         return res.status(401).send(loginPage(req.cafe, 'Wrong PIN.'));
       }
       perVisitor.reset(key);
+      const device = known || randomBytes(9).toString('base64url');
+      res.cookie(deviceCookie(req.cafe), `${device}~${sessions.issue(`${role}-phone:${req.cafe.id}:${device}`, 400 * DAY)}`,
+        cookieOptions(req, 400 * DAY));
       res.cookie(cookie(req.cafe), sessions.issue(subject(req.cafe), ttl), cookieOptions(req, ttl));
       return res.redirect(303, `${path}/${req.cafe.slug}`);
     });
@@ -313,7 +332,6 @@ export function createApp({ config, db }) {
     res.json({
       card: {
         ...extra,
-        token: card.token,
         code: card.code,
         stamps: card.stamps,
         total: card.total,

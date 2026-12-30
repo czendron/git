@@ -1,6 +1,6 @@
 import { MAX_BONUS_LEVELS, MAX_BONUS_STAMPS, MAX_STAMPS, MIN_STAMPS } from '../public/shared.js';
 import { verifyPin } from './auth.js';
-import { POST_FORMATS } from './content.js';
+import { POST_FORMATS, safeNumber } from './content.js';
 import { isDay } from './dates.js';
 import { LEAD_STATUSES, PRIORITIES } from './sales.js';
 
@@ -63,7 +63,7 @@ export function parseCafeInput(body = {}, { current }) {
     errors.push(`O cartão precisa ter de ${MIN_STAMPS} a ${MAX_STAMPS} carimbos.`);
   }
   if (!HEX_COLOUR.test(bgColor) || !HEX_COLOUR.test(accentColor)) errors.push('Escolha as duas cores.');
-  if ((isNew || pin) && !/^[0-9]{4,8}$/.test(pin)) errors.push('O PIN da equipe precisa ter de 4 a 8 números.');
+  if ((isNew || pin) && !/^[0-9]{6,8}$/.test(pin)) errors.push('O PIN da equipe precisa ter de 6 a 8 números.');
 
   const bonus = parseBonus(body.bonus, stampsNeeded, errors);
   const customerDetails = body.customerDetails === true;
@@ -153,6 +153,7 @@ export function parsePost(body = {}) {
   const errors = [];
   const value = {};
   for (const [field, max] of Object.entries(POST_TEXT)) value[field] = lines(body[field]).slice(0, max);
+  value.number = safeNumber(value.number);
   value.format = oneOf(body.format, POST_FORMATS, 'reel');
   value.day = text(body.day);
   if (!value.title) errors.push('Dê um título ao post.');

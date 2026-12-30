@@ -39,7 +39,9 @@ export function loadConfig(env = process.env) {
     dataDir: env.DATA_DIR || 'data',
     backupKeep: Number(env.BACKUP_KEEP) || 14,
     timeZone: env.TIMEZONE || 'Australia/Brisbane',
-    trustProxy: env.TRUST_PROXY === '1',
+    // The number of proxies in front (usually 1). Check the address shown on the Sistema tab.
+    trustProxy: Number.parseInt(env.TRUST_PROXY, 10) > 0 ? Number.parseInt(env.TRUST_PROXY, 10) : 0,
+    mediaLimitMb: Number(env.MEDIA_LIMIT_MB) > 0 ? Number(env.MEDIA_LIMIT_MB) : 500,
     adminPassword: env.ADMIN_PASSWORD || randomBytes(9).toString('base64url'),
     generatedPassword: !env.ADMIN_PASSWORD,
     sessionSecret: env.SESSION_SECRET || randomBytes(32).toString('hex'),

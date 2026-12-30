@@ -46,7 +46,7 @@ async function api(action, body) {
 }
 
 function show(data) {
-  const sameCard = card?.token === data.card.token;
+  const sameCard = card?.code === data.card.code;
   card = data.card;
   lastEventId = data.eventId ?? null;
   $('card-code').textContent = card.code;
@@ -169,15 +169,15 @@ codeInput.addEventListener('input', () => {
 for (const button of result.querySelectorAll('[data-add]')) {
   button.addEventListener('click', () => {
     const amount = Number(button.dataset.add);
-    act('stamp', { card: card.token, amount }, amount === 1 ? '1 stamp added' : `${amount} stamps added`);
+    act('stamp', { card: card.code, amount }, amount === 1 ? '1 stamp added' : `${amount} stamps added`);
   });
 }
 
-$('redeem').addEventListener('click', () => act('redeem', { card: card.token }, 'Reward redeemed'));
+$('redeem').addEventListener('click', () => act('redeem', { card: card.code }, 'Reward redeemed'));
 
 $('bonus-actions').addEventListener('click', (event) => {
   const button = event.target.closest('button');
-  if (button) act('redeem', { card: card.token, bonusId: Number(button.dataset.bonus) }, 'Reward redeemed');
+  if (button) act('redeem', { card: card.code, bonusId: Number(button.dataset.bonus) }, 'Reward redeemed');
 });
 
 $('undo').addEventListener('click', async () => {

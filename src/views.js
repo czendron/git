@@ -225,7 +225,7 @@ A cookie remembers your card on this phone. <a href="/privacy">Privacy</a></p>
 </main>`,
     }),
 
-    cardPage: (cafe, card, qrSvg, ready = []) => page({
+    cardPage: (cafe, card, qrSvg, ready = [], { other = false } = {}) => page({
       kind: 'customer',
       title: `${cafe.name} stamp card`,
       themeColor: cafe.bg_color,
@@ -243,6 +243,10 @@ A cookie remembers your card on this phone. <a href="/privacy">Privacy</a></p>
     <p class="muted">Show this to staff to get a stamp</p>
   </section>
 </div>
+${other ? html`<form class="panel stack" method="post" action="/card/${card.token}/use">
+  <p>This phone already has a different card for ${cafe.name}. <a href="/c/${cafe.slug}">Go to my card</a></p>
+  <button class="btn btn-line block">Use this card instead</button>
+</form>` : ''}
 ${cafe.card_note ? html`<p class="card-note">${cafe.card_note}</p>` : ''}
 <p class="fine">To find your card again, scan the sign on the counter with this phone.</p>
 <div class="keep">

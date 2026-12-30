@@ -8,8 +8,8 @@ import { COLOUR_PRESETS } from '../../public/shared.js';
 import { createLimiter, hashPin, readCookie, safeEqual } from '../auth.js';
 import { listBackups, saveCopy } from '../backup.js';
 import { leadRows, toCsv } from '../csv.js';
-import { addDays, addMonths } from '../dates.js';
-import { LEAD_STATUSES, nextPeriodStart } from '../sales.js';
+import { addDays, addMonths, isDay } from '../dates.js';
+import { LEAD_STATUSES, nextPeriodStart, SITE_REQUEST } from '../sales.js';
 import { parseCafeInput, parseLead, parsePayment } from '../validate.js';
 import { postTask } from './post-views.js';
 import { postRoutes } from './posts.js';
@@ -17,6 +17,7 @@ import { createAdminViews, STATUS_LABELS } from './views.js';
 import { visitRoutes } from './visits.js';
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 const EXPORT_COLUMNS = [
   ['name', 'nome'], ['area', 'area'], ['address', 'endereco'], ['contact', 'contato'], ['phone', 'telefone'],
@@ -58,16 +59,30 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
     const counts = Object.fromEntries(LEAD_STATUSES.map((status) => [status, 0]));
     for (const lead of leads) counts[lead.status] += 1;
     const customers = leads.filter((lead) => lead.status === 'customer');
+    const paying = customers.filter((lead) => lead.paid_until);
+    const followUps = leads.filter((lead) => lead.status !== 'not_now' && lead.next_date && lead.next_date <= now);
+    // A request from the site only adds a note to a known café, so it shows here until something is done.
+    const listed = new Set(followUps.map((lead) => lead.id));
+    const requests = new Map(db.notesSince(Date.now() - 7 * DAY)
+      .filter((note) => note.note.startsWith(SITE_REQUEST))
+      .map((note) => [note.lead_id, note.created_at]));
     return res.send(views.dashboard({
       today: now,
-      followUps: leads.filter((lead) => lead.status !== 'not_now' && lead.next_date && lead.next_date <= now),
-      trialsEnding: leads.filter((lead) => lead.status === 'trial' && lead.trial_ends && lead.trial_ends <= addDays(now, 7)),
-      overdue: customers.filter((lead) => lead.paid_until && lead.paid_until < now),
+      followUps,
+      requests: leads.filter((lead) => !listed.has(lead.id) && requests.get(lead.id) >= lead.updated_at),
+      // A trial with no end date would otherwise never come up.
+      trialsEnding: leads.filter((lead) => lead.status === 'trial' && (!lead.trial_ends || lead.trial_ends <= addDays(now, 7))),
+      overdue: customers.filter((lead) => (lead.paid_until ? lead.paid_until < now : !(lead.trial_ends >= now))),
+      // What the privacy page promises to delete.
+      stale: leads.filter((lead) => !['customer', 'trial'].includes(lead.status)
+        && lead.updated_at < Date.now() - 365 * DAY && !db.payments(lead.id).length),
+      stopped: leads.filter((lead) => lead.status === 'not_now' && lead.cafe_id)
+        .map((lead) => db.cafeById(lead.cafe_id)).filter(Boolean),
       posts: db.listPosts().map((post) => ({ post, task: postTask(post, now) })).filter(({ task }) => task),
       numbers: {
-        customers: customers.length,
+        customers: paying.length,
         trials: counts.trial,
-        mrr: customers.reduce((sum, lead) => sum + (lead.price_cents ?? 0), 0),
+        mrr: paying.reduce((sum, lead) => sum + (lead.price_cents ?? 0), 0),
         received: db.moneyReceived(`${now.slice(0, 7)}-01`, now),
         usage: db.weekUsage(config.timeZone),
       },
@@ -172,9 +187,12 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
 
   app.post('/admin/sales/:lead/note', express.urlencoded({ extended: false, limit: '30kb' }), (req, res) => {
     const note = String(req.body?.note ?? '').trim().slice(0, 2000);
-    const { errors, value } = parseLead({ ...req.lead, ...req.body, price: '', can_message: req.lead.can_message });
-    if (errors.length) return leadPage(req, res, { error: errors.join(' ') });
-    db.updateLead(req.lead.id, { status: value.status, next_step: value.next_step, next_date: value.next_date });
+    // Only what this form sends is checked: something odd elsewhere on the record mustn't lose the note.
+    const status = LEAD_STATUSES.includes(req.body?.status) ? req.body.status : req.lead.status;
+    const next_step = String(req.body?.next_step ?? req.lead.next_step).trim().slice(0, 200);
+    const next_date = String(req.body?.next_date ?? req.lead.next_date).trim();
+    if (next_date && !isDay(next_date)) return leadPage(req, res, { error: 'Uma das datas está errada.' });
+    db.updateLead(req.lead.id, { status, next_step, next_date });
     if (note) db.addNote(req.lead.id, note);
     return saved(res, req.lead);
   });
@@ -187,8 +205,10 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
   });
 
   app.post('/admin/sales/:lead/payment/:payment/remove', (req, res) => {
-    db.removePayment(req.lead.id, Number(req.params.payment));
-    saved(res, req.lead);
+    if (!db.removePayment(req.lead.id, Number(req.params.payment))) {
+      return leadPage(req, res, { error: 'Só dá para apagar o pagamento mais recente: os meses seguem uma sequência.' });
+    }
+    return saved(res, req.lead);
   });
 
   app.post('/admin/sales/:lead/delete', (req, res) => {
@@ -254,8 +274,14 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
     const lead = Number.isInteger(req.body.lead) && db.lead(req.body.lead);
     if (lead && !lead.cafe_id) {
       db.linkCafe(lead.id, cafe.id);
-      if (['to_visit', 'visited', 'interested'].includes(lead.status)) db.updateLead(lead.id, { status: 'trial' });
-      db.addNote(lead.id, 'Cartão do café criado no sistema.');
+      let note = 'Cartão do café criado no sistema.';
+      if (['to_visit', 'visited', 'interested'].includes(lead.status)) {
+        // A trial needs an end date to be followed up, so 30 days is assumed until it is changed.
+        const ends = lead.trial_ends || addDays(today(), 30);
+        db.updateLead(lead.id, { status: 'trial', trial_ends: ends });
+        if (!lead.trial_ends) note += ` Teste grátis marcado até ${ends.split('-').reverse().join('/')}: ajuste na ficha se precisar.`;
+      }
+      db.addNote(lead.id, note);
     }
     return res.status(201).json({ slug: cafe.slug });
   };
@@ -330,7 +356,34 @@ export function adminRoutes(app, { config, db, sessions, looks, cookieOptions, b
     backups: backupDir ? listBackups(backupDir) : [],
     siteUrl: baseUrl(req),
     restored: req.query.restored === '1',
+    failed: req.query.restore === 'failed',
+    visitorIp: req.ip,
   })));
+
+  app.get('/admin/system/backups/:day', (req, res, next) => {
+    const { day } = req.params;
+    if (!backupDir || !listBackups(backupDir).includes(day)) return res.status(404).send(views.missing());
+    return res.download(path.join(backupDir, `loyalty-${day}.db`), `loyalty-backup-${day}.db`, { dotfiles: 'allow' },
+      (error) => {
+        if (error && !res.headersSent) next(error);
+      });
+  });
+
+  app.post('/admin/system/restore-daily', form, (req, res) => {
+    const day = String(req.body?.day ?? '');
+    const failed = () => res.redirect(303, '/admin/system?restore=failed');
+    if (String(req.body?.confirm ?? '').trim() !== 'RESTAURAR' || !backupDir || !listBackups(backupDir).includes(day)) {
+      return failed();
+    }
+    try {
+      saveCopy(db, backupDir, `before-restore-${Date.now()}.db`);
+      db.restore(path.join(backupDir, `loyalty-${day}.db`));
+    } catch (error) {
+      console.error('Restore failed:', error.message);
+      return failed();
+    }
+    return res.redirect(303, '/admin/system?restored=1');
+  });
 
   app.get('/admin/system/backup', (req, res, next) => {
     const name = `loyalty-backup-${today()}.db`;

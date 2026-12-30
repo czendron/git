@@ -67,6 +67,8 @@ export function createLimiter({ limit, windowMs }) {
     else hits.delete(key);
     return list;
   };
+  // Old entries are dropped as time passes, so visitors' addresses aren't kept around.
+  setInterval(() => [...hits.keys()].forEach(recent), windowMs).unref();
   return {
     blocked: (key) => recent(key).length >= limit,
     hit: (key) => hits.set(key, [...recent(key), Date.now()]),

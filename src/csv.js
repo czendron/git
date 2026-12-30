@@ -1,5 +1,6 @@
 // Just enough CSV for moving the café list in and out of a spreadsheet.
 import { isDay } from './dates.js';
+import { safeNumber } from './content.js';
 
 export function parseCsv(input) {
   const text = input.replace(/^\uFEFF/, '');
@@ -92,7 +93,7 @@ export function postRows(input) {
   return parseCsv(input).map((row) => {
     const pick = (field) => POST_ALIASES[field].map((key) => row[key]).find(Boolean) ?? '';
     return {
-      number: pick('number').slice(0, 10),
+      number: safeNumber(pick('number')),
       day: toDay(pick('day')),
       format: word(pick('format'), FORMAT_WORDS, 'photo'),
       title: pick('title').slice(0, 120),
@@ -116,6 +117,11 @@ export function leadRows(input) {
     if (/^n[ãa]o visitar/i.test(lead.next_step)) lead.status = 'not_now';
     lead.notes = ALIASES.notes.filter((key) => row[key] && !UNKNOWN.test(row[key]))
       .map((key) => `${NOTE_LABELS[key] ?? ''}${row[key]}`);
+    // Something that isn't an address would stop the café's page from being saved later.
+    if (lead.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) {
+      lead.notes.push(`E-mail na planilha: ${lead.email}`);
+      lead.email = '';
+    }
     return lead;
   }).filter((lead) => lead.name);
 }

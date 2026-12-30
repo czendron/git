@@ -205,9 +205,9 @@ ${body}
       <input name="reviewUrl" type="url" maxlength="300" autocomplete="off" placeholder="https://g.page/r/..." value="${values.review_url}"></label>
   </fieldset>
   <label>PIN da equipe
-    <input name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}" value="${newPin}"
+    <input name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6,8}" value="${newPin}"
       placeholder="${cafe?.slug ? 'Em branco mantém o atual' : ''}"${cafe?.slug ? '' : raw(' required')}>
-    <span class="hint">4 a 8 números. A equipe digita uma vez no celular da loja.</span>
+    <span class="hint">6 a 8 números. A equipe digita uma vez no celular da loja.</span>
   </label>
   <fieldset>
     <legend>Dados dos clientes <span class="hint">serviço opcional</span></legend>
@@ -261,18 +261,23 @@ ${body}
 </main>`,
     }),
 
-    dashboard: ({ today, followUps, trialsEnding, overdue, posts, numbers, counts, checks }) => adminPage({
+    dashboard: ({ today, followUps, requests, trialsEnding, overdue, stale, stopped, posts, numbers, counts, checks }) => adminPage({
       title: 'Início',
       tab: 'home',
       body: html`<h1>Início</h1>
-${followUps.length || trialsEnding.length || overdue.length || posts.length ? html`<section class="panel stack todo-today">
+${[followUps, requests, trialsEnding, overdue, stale, stopped, posts].some((list) => list.length) ? html`<section class="panel stack todo-today">
   <h2>Para fazer</h2>
   <ul class="plain">
     ${followUps.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: ${lead.next_step || 'acompanhar'}</a>
       <span class="muted">${lead.next_date < today ? `atrasado desde ${day(lead.next_date)}` : 'hoje'}</span></li>`)}
-    ${trialsEnding.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: teste acaba ${day(lead.trial_ends)}</a></li>`)}
-    ${overdue.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: pagamento vencido</a>
-      <span class="muted">pago até ${day(lead.paid_until)}</span></li>`)}
+    ${requests.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: pediu contato pelo site</a></li>`)}
+    ${trialsEnding.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: ${lead.trial_ends ? `teste acaba ${day(lead.trial_ends)}` : 'em teste, falta a data do fim'}</a></li>`)}
+    ${overdue.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: ${lead.paid_until ? 'pagamento vencido' : 'cliente sem pagamento registrado'}</a>
+      ${lead.paid_until ? html`<span class="muted">pago até ${day(lead.paid_until)}</span>` : ''}</li>`)}
+    ${stopped.map((cafe) => html`<li><a href="/admin/cafes/${cafe.slug}"><b>${cafe.name}</b>: parou? Apague o café e os cartões em até 30 dias</a>
+      <span class="muted">promessa da página de privacidade</span></li>`)}
+    ${stale.map((lead) => html`<li><a href="/admin/sales/${lead.id}"><b>${lead.name}</b>: 12 meses sem contato, apague a ficha</a>
+      <span class="muted">promessa da página de privacidade</span></li>`)}
     ${posts.map(({ post, task }) => html`<li><a href="/admin/posts/${post.id}"><b>Post</b>: ${post.title}</a>
       <span class="muted">${task}</span></li>`)}
   </ul>
@@ -397,12 +402,12 @@ ${error ? html`<p class="toast error" role="alert">${error}</p>` : ''}
     </form>
   </details>
   <a class="btn btn-line btn-small" href="/admin/sales/${lead.id}/invoice">Gerar cobrança (para enviar)</a>
-  ${payments.length ? html`<ul class="plain payments">${payments.map((payment) => html`
+  ${payments.length ? html`<ul class="plain payments">${payments.map((payment, i) => html`
     <li><span><b>${money(payment.amount_cents)}</b> · ${day(payment.period_start)} a ${day(payment.period_end)}</span>
       <span class="row">
         <a class="btn btn-line btn-small" href="/admin/sales/${lead.id}/receipt/${payment.id}">Recibo</a>
-        <form method="post" action="/admin/sales/${lead.id}/payment/${payment.id}/remove" data-confirm="Apagar este pagamento?">
-          <button class="link">Apagar</button></form>
+        ${i === 0 ? html`<form method="post" action="/admin/sales/${lead.id}/payment/${payment.id}/remove" data-confirm="Apagar este pagamento?">
+          <button class="link">Apagar</button></form>` : ''}
       </span></li>`)}</ul>` : ''}
 </section>
 <section class="panel stack">
@@ -675,18 +680,29 @@ ${localOnly ? html`<p class="toast error no-print" role="alert" lang="pt-BR">Nã
 </main>`,
     }),
 
-    system: ({ checks, backups, siteUrl, restored }) => adminPage({
+    system: ({ checks, backups, siteUrl, restored, failed, visitorIp }) => adminPage({
       title: 'Sistema',
       tab: 'system',
       body: html`<h1>Sistema</h1>
 ${restored ? html`<p class="toast" role="status">Cópia restaurada.</p>` : ''}
+${failed ? html`<p class="toast error" role="alert">Nada mudou. Escolha o dia e escreva RESTAURAR.</p>` : ''}
 <section class="panel stack">
   <h2>Cópia de segurança</h2>
   <p>Baixe uma cópia e guarde fora da hospedagem. Ela tem os dados dos clientes: guarde em lugar seguro.</p>
   <a class="btn btn-primary" href="/admin/system/backup">Baixar cópia agora</a>
   <p class="hint">Cópias automáticas no servidor: ${backups.length === 0 ? 'nenhuma ainda' : `${backups.length}, a mais nova de ${day(backups[0])}`}.</p>
+  ${backups.length ? html`<details>
+    <summary>Cópias automáticas: baixar ou voltar a um dia</summary>
+    <ul class="plain">${backups.map((copy) => html`
+      <li><a href="/admin/system/backups/${copy}">Baixar a de ${day(copy)}</a></li>`)}</ul>
+    <form class="stack" method="post" action="/admin/system/restore-daily" data-confirm="Voltar o sistema para esse dia? Antes, guardo uma cópia de hoje.">
+      <label>Voltar para o dia ${select('day', backups, backups[0], Object.fromEntries(backups.map((copy) => [copy, day(copy)])))}</label>
+      <label>Para confirmar, escreva RESTAURAR <input name="confirm" autocomplete="off" required></label>
+      <button class="btn btn-danger block">Voltar para esse dia</button>
+    </form>
+  </details>` : ''}
   <details>
-    <summary>Restaurar uma cópia</summary>
+    <summary>Restaurar de um arquivo</summary>
     <form id="restore-form" class="stack">
       <p class="hint">Troca tudo o que está no sistema pelo conteúdo do arquivo. Antes, o sistema guarda uma cópia do que há hoje.</p>
       <label>Arquivo da cópia (.db) <input type="file" id="restore-file" accept=".db" required></label>
@@ -701,6 +717,7 @@ ${restored ? html`<p class="toast" role="status">Cópia restaurada.</p>` : ''}
   <ul class="checks">${checks.map((check) => html`<li class="${check.ok ? 'done-item' : 'todo-item'}">${check.label}
     ${check.ok ? '' : html`<span class="hint">${check.how}</span>`}</li>`)}</ul>
   <p class="hint">Os valores são ajustados na hospedagem (Environment), e o sistema reinicia sozinho.</p>
+  <p class="hint">O sistema vê o seu acesso vindo de <b>${visitorIp}</b>. Depois de publicar, compare com "what is my IP" no Google: se for diferente, me avise.</p>
 </section>
 <section class="panel stack">
   <h2>Páginas do site</h2>

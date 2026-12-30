@@ -76,18 +76,23 @@ export function contentStore({ get, all, run, transaction }) {
     listPosts: () => all(`SELECT posts.*, (SELECT COUNT(*) FROM post_media WHERE post_id = posts.id) AS files
       FROM posts ORDER BY day = '', day, CAST(number AS INTEGER), id`),
     // Skips rows that are already in the queue, so the same sheet can be imported twice.
+    // A row is already in the queue if the same day has that number or title, or if that number and
+    // title haven't been posted yet. So next month's calendar, numbered from 1 again, still comes in.
     importPosts(rows) {
       return transaction(() => {
         let added = 0;
         for (const row of rows) {
-          const known = row.number
-            ? get('SELECT 1 FROM posts WHERE number = ?', row.number)
-            : get('SELECT 1 FROM posts WHERE title = ? AND day = ?', row.title, row.day ?? '');
+          const day = row.day ?? '';
+          const known = get(
+            `SELECT 1 FROM posts WHERE (day = ? AND (title = ? OR (number != '' AND number = ?)))
+             OR (number != '' AND number = ? AND title = ? AND status != 'posted')`,
+            day, row.title, row.number ?? '', row.number ?? '', row.title,
+          );
           if (known) continue;
           createPost(row);
           added += 1;
         }
-        return added;
+        return { added, skipped: rows.length - added };
       });
     },
     // Returns the file names, so the caller can remove them from disk.
@@ -111,6 +116,10 @@ export function contentStore({ get, all, run, transaction }) {
     mediaSize: () => get('SELECT COALESCE(SUM(size), 0) AS total FROM post_media').total,
   };
 }
+
+// Post numbers end up in download names, so only plain letters, digits and dashes are kept.
+export const safeNumber = (value) => String(value ?? '')
+  .replace(/[\u2010-\u2015]/g, '-').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 10);
 
 // The type is read from the file itself, never from its name.
 export function sniffMedia(buffer) {

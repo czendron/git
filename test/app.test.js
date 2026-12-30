@@ -139,7 +139,8 @@ test('staff can stamp, undo and redeem', async () => {
   const found = (await call('lookup', { card: token })).json();
   assert.equal(found.card.stamps, 0);
   const byCode = (await call('lookup', { card: ` ${found.card.code.toLowerCase()} ` })).json();
-  assert.equal(byCode.card.token, token);
+  assert.equal(byCode.card.code, found.card.code);
+  assert.equal(byCode.card.token, undefined, "a card's private link stays with its customer");
 
   assert.equal((await call('redeem', { card: token })).status, 409);
   assert.equal((await call('stamp', { card: token, amount: 99 })).status, 400);

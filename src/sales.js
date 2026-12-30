@@ -5,6 +5,8 @@ import { addDays, addMonths } from './dates.js';
 
 export const LEAD_STATUSES = ['to_visit', 'visited', 'interested', 'trial', 'customer', 'not_now'];
 export const PRIORITIES = ['A', 'B', 'C'];
+// How a note from the public form starts, so the home screen can pick it up.
+export const SITE_REQUEST = 'Pediu contato pelo site.';
 
 export const SALES_SCHEMA = `
   CREATE TABLE IF NOT EXISTS leads (
@@ -140,12 +142,15 @@ export function salesStore({ get, all, run, transaction }) {
       });
     },
 
-    // Removes a payment typed by mistake and recalculates what is covered.
+    // Removes a payment typed by mistake. Months follow one another, so only the newest can go.
     removePayment(leadId, paymentId) {
       return transaction(() => {
-        run('DELETE FROM payments WHERE id = ? AND lead_id = ?', paymentId, leadId);
+        const newest = get('SELECT id FROM payments WHERE lead_id = ? ORDER BY period_start DESC, id DESC LIMIT 1', leadId);
+        if (newest?.id !== paymentId) return false;
+        run('DELETE FROM payments WHERE id = ?', paymentId);
         const last = get('SELECT MAX(period_end) AS end FROM payments WHERE lead_id = ?', leadId);
         run('UPDATE leads SET paid_until = ?, updated_at = ? WHERE id = ?', last.end ?? '', Date.now(), leadId);
+        return true;
       });
     },
 

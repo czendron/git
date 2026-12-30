@@ -5,7 +5,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
-import { finalCaption, MAX_FILES, POST_STATUSES, postProblems, sniffMedia } from '../content.js';
+import { finalCaption, MAX_FILES, POST_STATUSES, postProblems, safeNumber, sniffMedia } from '../content.js';
 import { postRows } from '../csv.js';
 import { isDay } from '../dates.js';
 import { parsePost } from '../validate.js';
@@ -20,7 +20,9 @@ export function postRoutes(app, { config, db, kit, form, today }) {
   const upload = express.raw({ type: 'application/octet-stream', limit: '100mb' });
   const longForm = express.urlencoded({ extended: false, limit: '60kb' });
   const fileName = (post, item, position) =>
-    `post-${post.number || post.id}${position ? `-${position}` : ''}.${EXTENSIONS[item.mime]}`;
+    `post-${safeNumber(post.number) || post.id}${position ? `-${position}` : ''}.${EXTENSIONS[item.mime]}`;
+  // Videos share the disk with the database and its copies, so they get a share of it, not all of it.
+  const limitMb = config.mediaLimitMb ?? 500;
   const removeFiles = (files) => Promise.all(files.map((file) => rm(path.join(mediaDir, path.basename(file)), { force: true })));
 
   app.param('post', (req, res, next, id) => {
@@ -59,7 +61,8 @@ export function postRoutes(app, { config, db, kit, form, today }) {
 
   app.get('/admin/posts', (req, res) => {
     const imported = /^\d+$/.test(req.query.imported) ? Number(req.query.imported) : undefined;
-    res.send(views.list({ posts: db.listPosts(), today: today(), imported, bytes: db.mediaSize() }));
+    const skipped = /^\d+$/.test(req.query.skipped) ? Number(req.query.skipped) : 0;
+    res.send(views.list({ posts: db.listPosts(), today: today(), imported, skipped, bytes: db.mediaSize(), limitMb }));
   });
 
   app.get('/admin/posts/new', (req, res) => res.send(views.newPost()));
@@ -70,8 +73,8 @@ export function postRoutes(app, { config, db, kit, form, today }) {
   });
 
   app.post('/admin/posts/import', express.urlencoded({ extended: false, limit: '1mb' }), (req, res) => {
-    const added = db.importPosts(postRows(String(req.body?.csv ?? '')));
-    res.redirect(303, `/admin/posts?imported=${added}`);
+    const { added, skipped } = db.importPosts(postRows(String(req.body?.csv ?? '')));
+    res.redirect(303, `/admin/posts?imported=${added}&skipped=${skipped}`);
   });
 
   app.get('/admin/posts/:post', (req, res) => postPage(req, res, { saved: req.query.saved === '1' }));
@@ -122,6 +125,9 @@ export function postRoutes(app, { config, db, kit, form, today }) {
     }
     const type = sniffMedia(req.body);
     if (!type) return res.status(400).json({ error: 'Use imagem JPG ou PNG, ou vídeo MP4 ou MOV.' });
+    if (db.mediaSize() + req.body.length > limitMb * 1024 * 1024) {
+      return res.status(400).json({ error: `O espaço dos posts (${limitMb} MB) está cheio. Apague vídeos antigos.` });
+    }
     let original = header;
     try {
       original = decodeURIComponent(header);

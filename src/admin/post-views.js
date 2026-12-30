@@ -115,7 +115,7 @@ export function createPostViews(config, { adminPage, backTo, select, copyButton 
 </li>`;
 
   return {
-    list: ({ posts, today, imported, bytes }) => {
+    list: ({ posts, today, imported, skipped, bytes, limitMb }) => {
       const of = (status) => posts.filter((post) => post.status === status);
       const group = (title, items) => (items.length ? html`<h2>${title}</h2>
 <ul class="leads">${items.map((post) => row(post, today))}</ul>` : '');
@@ -127,7 +127,7 @@ export function createPostViews(config, { adminPage, backTo, select, copyButton 
   <h1>Posts</h1>
   <a class="btn btn-primary btn-small" href="/admin/posts/new">Novo post</a>
 </div>
-${imported !== undefined ? html`<p class="toast" role="status">${imported} ${imported === 1 ? 'post novo importado' : 'posts novos importados'}.</p>` : ''}
+${imported !== undefined ? html`<p class="toast" role="status">${imported} ${imported === 1 ? 'post novo importado' : 'posts novos importados'}.${skipped ? ` ${skipped} já ${skipped === 1 ? 'estava' : 'estavam'} na fila.` : ''}</p>` : ''}
 <p class="hint">Nada é publicado sozinho: aqui você aprova, copia a legenda e compartilha do celular.</p>
 ${posts.length === 0 ? html`<p class="panel">Nenhum post ainda. Importe o calendário ou crie o primeiro.</p>` : ''}
 ${group('Para aprovar', of('draft'))}
@@ -147,7 +147,7 @@ ${posted.length ? html`<details class="panel">
   </form>
 </details>
 <a class="btn btn-line block" href="/admin/material">Folheto e placas para imprimir</a>
-${bytes ? html`<p class="hint">Arquivos dos posts no servidor: ${fileSize(bytes)}. Apague os antigos se o espaço apertar. Eles não vão na cópia de segurança.</p>` : ''}`,
+${bytes ? html`<p class="hint">Arquivos dos posts no servidor: ${fileSize(bytes)} de ${limitMb} MB. Apague os antigos se o espaço apertar. Eles não vão na cópia de segurança.</p>` : ''}`,
       });
     },
 

@@ -390,8 +390,9 @@ test('posts go from the calendar to a ready file and caption', async () => {
     '2,13/01/2027,Carrossel,Três passos,Three steps,#a #b #c #d #e #f,,',
   ].join('\n');
   const imported = await admin('/admin/posts/import', { form: { csv: calendar } });
-  assert.equal(imported.location, '/admin/posts?imported=2');
-  assert.equal((await admin('/admin/posts/import', { form: { csv: calendar } })).location, '/admin/posts?imported=0');
+  assert.equal(imported.location, '/admin/posts?imported=2&skipped=0');
+  const again = await admin('/admin/posts/import', { form: { csv: calendar } });
+  assert.equal(again.location, '/admin/posts?imported=0&skipped=2');
   const [first, second] = app.db.listPosts();
   assert.equal(second.day, '2027-01-13');
 
@@ -477,4 +478,134 @@ test('visit mode lists cafés in street order and records each visit', async () 
   } finally {
     other.close();
   }
+});
+
+// ---- Problems found by the security review ----
+
+test('an odd post number cannot break the download, and a new month still imports', async () => {
+  const admin = await app.admin();
+  const csv = (number, day, title) => `numero,data,titulo\n${number},${day},${title}`;
+  const sheet = async (text) => (await admin('/admin/posts/import', { form: { csv: text } })).location;
+  assert.match(await sheet(csv('№7', '2031-01-05', 'Odd number')), /imported=1/);
+  assert.equal(app.db.listPosts().find((post) => post.title === 'Odd number').number, '7');
+  // Even a number saved before this rule can't reach the download header.
+  const post = app.db.createPost({ title: 'Old row', format: 'photo', number: '1–2º', day: '2031-01-06' });
+  assert.equal((await upload(admin, post.id, PNG, 'a.png')).status, 201);
+  const [media] = app.db.postMedia(post.id);
+  const file = await admin(`/admin/posts/${post.id}/media/${media.id}?download=1`);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-disposition'), 'attachment; filename="post-1-2.png"');
+
+  // February's sheet numbered from 1 again comes in once January's post is out.
+  assert.match(await sheet(csv('1', '2031-02-02', 'Olá')), /imported=1/);
+  assert.match(await sheet(csv('1', '2031-02-09', 'Olá')), /imported=0&skipped=1/);
+  app.db.updatePost(app.db.listPosts().find((row) => row.title === 'Olá').id, { status: 'posted' });
+  assert.match(await sheet(csv('1', '2031-03-02', 'Olá')), /imported=1/);
+});
+
+test('the public form cannot change a café that is already on the list', async () => {
+  const admin = await app.admin();
+  const id = await addLead(admin, { name: 'Quiet Place', status: 'not_now', next_step: 'Não voltar' });
+  const other = await startApp();
+  try {
+    const lead = other.db.createLead({ name: 'Quiet Place', status: 'not_now', next_step: 'Não voltar' });
+    await other.browser()('/join', { form: { cafe: 'quiet place', person: 'Zed', phone: '0400 999 999' } });
+    const after = other.db.lead(lead.id);
+    assert.deepEqual([after.status, after.next_step, after.next_date], ['not_now', 'Não voltar', '']);
+    assert.match(other.db.notes(lead.id)[0].note, /Zed/);
+    // It still shows up on the home screen, until something is done with it.
+    const founder = await other.admin();
+    assert.match((await founder('/admin')).body, /Quiet Place<\/b>: pediu contato pelo site/);
+    await founder(`/admin/sales/${lead.id}/note`, { form: { note: 'Liguei', status: 'not_now' } });
+    other.db.updateLead(lead.id, {}, Date.now() + 1000);
+  } finally {
+    other.close();
+  }
+  assert.ok(app.db.lead(id));
+});
+
+test('a note is kept even if the record holds an odd e-mail', async () => {
+  const admin = await app.admin();
+  const lead = app.db.createLead({ name: 'Odd Mail', email: 'n/a' });
+  const saved = await admin(`/admin/sales/${lead.id}/note`, { form: { note: 'Passei lá', status: 'visited' } });
+  assert.equal(saved.status, 303);
+  assert.equal(app.db.notes(lead.id)[0].note, 'Passei lá');
+  const [row] = leadRows('nome,email\nX,a@x.au / b@x.au');
+  assert.equal(row.email, '');
+  assert.deepEqual(row.notes, ['E-mail na planilha: a@x.au / b@x.au']);
+});
+
+test('only the newest payment can be removed, and a trial always has an end date', async () => {
+  const admin = await app.admin();
+  const id = await addLead(admin, { name: 'Month By Month', price: '37' });
+  await admin(`/admin/sales/${id}/payment`, { form: { amount: '37', months: '1' } });
+  await admin(`/admin/sales/${id}/payment`, { form: { amount: '37', months: '1' } });
+  const [newest, oldest] = app.db.payments(id);
+  const remove = (payment) => admin(`/admin/sales/${id}/payment/${payment.id}/remove`, { method: 'POST' });
+  assert.equal((await remove(oldest)).status, 400);
+  assert.equal(app.db.payments(id).length, 2);
+  assert.equal((await remove(newest)).status, 303);
+  assert.equal((await remove(oldest)).status, 303);
+  assert.equal(app.db.lead(id).paid_until, '');
+  assert.match((await admin('/admin')).body, /Month By Month<\/b>: cliente sem pagamento registrado/);
+
+  const trial = await addLead(admin, { name: 'New Trial' });
+  await createCafe(admin, { name: 'New Trial', lead: trial });
+  assert.equal(app.db.lead(trial).trial_ends, addDays(TODAY, 30));
+});
+
+test('the home screen reminds of the deletions the privacy page promises', async () => {
+  const admin = await app.admin();
+  const old = app.db.createLead({ name: 'Long Ago' }, Date.now() - 400 * 24 * 60 * 60 * 1000);
+  const gone = await addLead(admin, { name: 'Stopped Cafe' });
+  await createCafe(admin, { name: 'Stopped Cafe', lead: gone });
+  app.db.updateLead(gone, { status: 'not_now' });
+  const home = (await admin('/admin')).body;
+  assert.match(home, /Long Ago<\/b>: 12 meses sem contato/);
+  assert.match(home, /Stopped Cafe<\/b>: parou\?/);
+  assert.ok(app.db.lead(old.id));
+});
+
+test('a phone that has logged in before is not locked out by strangers', async () => {
+  const admin = await app.admin();
+  const slug = await createCafe(admin, { name: 'Busy Counter' });
+  const login = (session, pin) => session(`/s/${slug}/login`, { form: { pin } });
+  const shop = app.browser();
+  assert.equal((await login(shop, CAFE.pin)).status, 303);
+  const stranger = app.browser();
+  for (let i = 0; i < 10; i += 1) assert.equal((await login(stranger, '000000')).status, 401);
+  assert.equal((await login(app.browser(), CAFE.pin)).status, 429);
+  assert.equal((await login(shop, CAFE.pin)).status, 303);
+  // Short PINs are too easy to guess.
+  const weak = await admin('/admin/cafes', { json: { ...CAFE, name: 'Short', pin: '2468' } });
+  assert.equal(weak.status, 400);
+});
+
+test("opening someone else's card link does not replace the card on this phone", async () => {
+  const admin = await app.admin();
+  const slug = await createCafe(admin, { name: 'Two Cards' });
+  const mine = await newCard(slug);
+  const theirs = await newCard(slug);
+  const page = await mine.customer(`/card/${theirs.token}`);
+  assert.match(page.body, /already has a different card/);
+  assert.equal((await mine.customer(`/c/${slug}`)).location, `/card/${mine.token}`);
+  await mine.customer(`/card/${theirs.token}/use`, { method: 'POST' });
+  assert.equal((await mine.customer(`/c/${slug}`)).location, `/card/${theirs.token}`);
+});
+
+test('daily copies can be downloaded and brought back from the Sistema tab', async () => {
+  const admin = await app.admin();
+  const folder = path.join(app.dataDir, 'backups');
+  const slug = await createCafe(admin, { name: 'Yesterday' });
+  dailyBackup(app.db, folder, { timeZone: 'Australia/Brisbane' });
+  const [day] = listBackups(folder);
+  assert.match((await admin('/admin/system')).body, /Voltar para esse dia/);
+  const copy = await admin(`/admin/system/backups/${day}`);
+  assert.equal(copy.bytes.subarray(0, 15).toString(), 'SQLite format 3');
+  assert.equal((await admin('/admin/system/backups/2001-01-01')).status, 404);
+  app.db.deleteCafe(app.db.cafeBySlug(slug).id);
+  const restore = (confirm) => admin('/admin/system/restore-daily', { form: { day, confirm } });
+  assert.equal((await restore('sim')).location, '/admin/system?restore=failed');
+  assert.equal((await restore('RESTAURAR')).location, '/admin/system?restored=1');
+  assert.ok(app.db.cafeBySlug(slug));
 });
