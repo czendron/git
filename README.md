@@ -21,8 +21,9 @@ O que o cliente e o café veem é em inglês australiano. A área do dono do neg
 
 - **Início:** o que fazer hoje (retornos, testes acabando, pagamentos vencidos), receita e uso da semana.
 - **Vendas:** lista de cafés com situação, próximo passo e anotações; importa e exporta planilha CSV; prévia do cartão com o nome do café, com link para o dono testar; mensagens prontas (nada é enviado sozinho); cobrança, pagamento e recibo.
+- **Modo visita** (dentro de Vendas): cafés que faltam visitar, por bairro e na ordem da rua, com rota a pé no mapa; o resultado da conversa é anotado na hora, com um toque.
 - **Cafés:** cria o cartão, a placa de balcão e os acessos; mostra mês a mês e os dias mais movimentados; resumo pronto para mandar ao dono; apaga um cartão ou o café inteiro.
-- **Material:** folheto de uma página para deixar no café.
+- **Posts:** fila de conteúdo. Importa o calendário, guarda o vídeo ou as imagens, avisa o que falta, aprova, copia a legenda e abre o compartilhamento do celular para o Instagram. Nada é publicado sozinho. O folheto para imprimir fica aqui também.
 - **Sistema:** o que falta configurar, baixar e restaurar cópia de segurança.
 
 Pedidos feitos pelo site em `/join` entram direto na lista de vendas.
@@ -89,7 +90,7 @@ O disco exige o plano pago (Starter). Em outra hospedagem: Node 22, HTTPS, uma �
 
 ## Cópias de segurança
 
-O sistema faz uma cópia por dia (guarda 14) no próprio disco. Uma cópia no mesmo disco não protege contra perder a hospedagem: baixe uma por semana em **Sistema → Baixar cópia** e guarde fora. Para voltar atrás: **Sistema → Restaurar**.
+O sistema faz uma cópia por dia (guarda 14) no próprio disco. Os vídeos e imagens dos posts não entram na cópia: guarde os originais. Uma cópia no mesmo disco não protege contra perder a hospedagem: baixe uma por semana em **Sistema → Baixar cópia** e guarde fora. Para voltar atrás: **Sistema → Restaurar**.
 
 A cópia tem dados de clientes. Não a coloque no git nem em pasta compartilhada.
 
@@ -102,7 +103,7 @@ Laranja e preto, fonte Schibsted Grotesk (licença OFL, servida pelo próprio si
 - **Apple Wallet e Google Wallet.** Dependem de uma conta Apple Developer e de uma conta de emissor do Google Wallet.
 - **Recuperação automática de cartão.** O cliente pode salvar o link do cartão; sem isso, quem troca de celular ou apaga os cookies começa um novo.
 - **Cobrança automática.** Pagamentos são registrados à mão.
-- **Envio de mensagens.** O sistema só prepara o texto.
+- **Envio de mensagens e publicação automática.** O sistema só prepara o texto e o arquivo.
 
 ## Dados guardados
 
