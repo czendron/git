@@ -28,21 +28,10 @@ services:
         value: Singapore
       - key: SESSION_SECRET
         generateValue: true
-      # At least 12 characters.
+      # The only value asked for on setup. At least 12 characters.
       - key: ADMIN_PASSWORD
         sync: false
-      # Optional until you have a domain: the onrender.com address is used.
-      - key: BASE_URL
-        sync: false
-      - key: BRAND_NAME
-        sync: false
-      - key: SENDER_NAME
-        sync: false
-      - key: BUSINESS_NAME
-        sync: false
-      - key: ABN
-        sync: false
-      - key: PRIVACY_EMAIL
-        sync: false
-      - key: PAYMENT_DETAILS
-        sync: false
+      # Add the others later, under Environment, as you have them
+      # (the Sistema tab in /admin lists what is missing):
+      # BASE_URL, BRAND_NAME, SENDER_NAME, BUSINESS_NAME, ABN,
+      # PRIVACY_EMAIL, PAYMENT_DETAILS. See .env.example.

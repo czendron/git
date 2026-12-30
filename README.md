@@ -61,7 +61,7 @@ Abra <http://localhost:3000/admin>. Se `ADMIN_PASSWORD` ficar vazio, uma senha t
 O arquivo `render.yaml` já descreve tudo: servidor em Singapura, disco para o banco e verificação de saúde.
 
 1. Crie a conta em <https://render.com> e escolha **New → Blueprint**, apontando para este repositório.
-2. Preencha as senhas e os valores que ele pedir. `ADMIN_PASSWORD` precisa ter 12 caracteres ou mais.
+2. Ele pede só a `ADMIN_PASSWORD` (12 caracteres ou mais). O resto se preenche depois em **Environment**.
 3. Quando terminar, abra o endereço `…onrender.com/admin` e confira a aba **Sistema**.
 4. Com o domínio comprado, adicione-o no Render e preencha `BASE_URL` com `https://seu-dominio`.
 
